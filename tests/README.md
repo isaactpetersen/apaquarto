@@ -20,7 +20,9 @@ one fewer than the machine has cores, and no more than four. `--jobs 1`
 renders one at a time, and `--jobs N` asks for N. A fixture's own jobs always
 run one after another in the same worker, since they write the same files,
 and so do fixtures that embed the same document. Docx renders take turns
-across all the workers (a `docx.lock` directory in `_results/_workers/`),
+across all the workers (an `apaquarto-docx-*.lock` directory in the system's
+temporary folder, kept out of the repository because a sync client such as
+Dropbox can hold it and keep it from being removed),
 because each rewrites the shared reference document in place and two at once
 could read each other's half-written file; every other format still runs
 alongside them. Results are printed in the
@@ -28,8 +30,18 @@ order the jobs finish. A worker's own output is in
 `_results/_workers/worker-N.log`, which is where to look if a job reports
 "no result".
 
+A job that fails keeps what it rendered in `_results/`, as
+`<fixture>__<format>.<ext>`, and a failed docx job also keeps the reference
+document as its render left it (`.reference.docx`). A .pdf render that LaTeX
+could not finish keeps LaTeX's own log and the `.tex` it read
+(`.latex.log`, `.latex.tex`), since that log is the only place that says why.
+CI uploads `_results/` when a run fails or is cancelled, so the file a check
+read can be opened afterwards.
+
 A render that fails only because a sync client such as Dropbox was holding a
-file (`os error 32`) is tried once more before it counts as a failure.
+file (`os error 32`), or because another worker had Quarto's project cache open
+at the same moment ("database is locked"), is tried once more before it counts
+as a failure.
 
 You need Quarto, R, and the packages named in `DESCRIPTION`
 (`pak::pak(".")` or `remotes::install_deps(dependencies = TRUE)` installs
@@ -101,11 +113,10 @@ A word is found by its text (a full stop or comma after it is allowed), at its f
 ## Known failures
 
 A job may carry `known_failure:` with a sentence saying what is wrong and why
-it is not fixed here. There is one at the moment: in `.docx` the panels of a
-multipanel figure are set one under the other when they carry labels of their
-own, rather than side by side. Its checks still run and are still printed, but they do
-not bring the build down. A job that passes while carrying the flag *does*
-fail, so the flag gets taken off rather than left to rot.
+it is not fixed here. None does at the moment. A flagged job's checks still
+run and are still printed, but they do not bring the build down. A job that
+passes while carrying the flag *does* fail, so the flag gets taken off rather
+than left to rot.
 
 ## Snapshots
 

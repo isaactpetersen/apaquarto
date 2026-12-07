@@ -20,7 +20,7 @@ ordinary Quarto output, reshaped by filters.
          ─► Quarto crossref, layout     numbering, subfigure layout
          ─► [post-quarto]   9 filters   typst writer and docx styler run HERE
          ─► Quarto renders floats       FloatRefTarget → html Divs / docx table / typst #figure
-         ─► [post-render]  20 filters   notes, captions, citeproc, then the LaTeX writer
+         ─► [post-render]  21 filters   notes, captions, citeproc, then the LaTeX writer
          ─► Pandoc writer + template     typst-*.typ, apalatex.tex, apaquarto.docx, apa.scss
 ```
 
@@ -80,6 +80,7 @@ writing another copy:
 | `flag(meta, key)` | A yes/no field: off when absent or `false`, on otherwise |
 | `attr_true(el, name)` | Whether an element's attribute says true, however it was written |
 | `page_break(weak)` | A raw page break for docx, latex or typst; nil for html |
+| `appendix_class`, `opens_appendix(block)` | The class `crossrefprefix` marks an appendix's heading with, and whether a block is that heading |
 | `float_prefixes(meta)`, `is_float(id, prefixes)` | Every float kind, `fig`, `tbl` and the document's own such as `ill` |
 | `table_notes(meta)` | The markdown notes of markdown tables, by identifier |
 | `make_note(text, prefix)`, `note_inlines(text)` | A note's blocks and inlines from its markdown |
@@ -87,7 +88,8 @@ writing another copy:
 | `contents_headings(blocks, depth)` | The headings a table of contents lists |
 | `colour_hex(value)`, `toc_depth(meta, fallback)` | A colour as six hex digits; the contents depth |
 | `xml_escape`, `trim`, `upper`, `stringify` | Small string and inline helpers |
-| `docx_runs(inlines, bold, italic, colour)`, `docx_bookmark_name(id)` | Inlines as Word runs for raw openxml; the bookmark name pandoc gives a heading (hashed past 40 characters) |
+| `docx_runs(inlines, bold, italic, colour)`, `docx_bookmark_name(id)` | Inlines as Word runs for raw openxml; the bookmark name pandoc gives a heading, learned once a render by writing a small .docx and reading the names back, since pandoc releases name them differently |
+| `word_ems(word)`, `longest_words(tbl)` | How wide a word is in Times, in ems; each column's longest word, for `docxcolumnwidths` and a journal's tables in `floatlatex` |
 | `length_in_inches(value)`, `margin_sides(value, warn)` | A length (`in`, `cm`, `mm`, `pt`) as inches; the `margin` field, read the way typst reads it (one length, or `x`, `y`, `rest` and the sides), as inches per side |
 | `geometry_sides(value)`, `asked_margins(meta, warn)` | The sides LaTeX geometry options name; the margins a document asks for in the format being written (`margin`, and in the .pdf `geometry` over it) |
 | `thesis_margins`, `thesis_body_margins(meta)`, `thesis_page_one_margins(meta)`, `thesis_measure(margins)` | A dissertation's margins: the handbook's, the handbook's with the document's laid over them (every page but the title page), the title page's (`thesis: title-margin`), and the measure a set of margins leaves |
@@ -107,8 +109,8 @@ and still return early; the formats column says where it does real work.
 | `introductionheading.lua` | all | Removes a leading level-1 "Introduction" heading (not in thesis mode) |
 | `markdowntable.lua` | all | Parses a markdown table caption's `{#tbl-x ...}` into id, classes and attributes, and keeps its `apa-note` as written in `meta["apa-table-notes"]`, before Quarto flattens the caption |
 | `crossrefprefix.lua` | all | The one appendix detector. Letters appendices and numbers figures, tables and custom floats (`ill-`) per appendix; writes `prefix`, `fignum`/`tblnum`/`floatnum`, `hassubfigs`, `appendixtitle`; inserts an "Appendix X" heading with class `apa-appendix`; publishes `apa-appendix-count` and `apa-float-labels`; calls a lone appendix "Appendix" |
-| `apafloatstoend.lua` | all | With `floatsintext: false`, moves floats before the first appendix; page breaks before appendices |
-| `apatwocolumntypstcollect.lua` | typst jou | Puts `// apaquarto-wide-float:<id>` before a block marked `apa-twocolumn` |
+| `apafloatstoend.lua` | all | With `floatsintext: false`, moves floats before the first appendix (a `.landscape` div whole, with the tables or the figures by its first float, unless it is in an appendix); page breaks before appendices |
+| `apatwocolumntypstcollect.lua` | typst jou | Puts `// apaquarto-wide-float:<id>` before a block marked `apa-twocolumn`, and `// apaquarto-fit-float:<id>:<ems>:<span>` before any other table float pandoc writes, with the width it needs worked out from its words |
 | `apapapersize.lua` | latex | Reduces `papersize` to the name LaTeX's class option expects |
 | `apaciteappendix.lua` | all | `@sec-`/`@apx-` references to appendices become "Appendix A" links (every appendix reference, in every format) |
 | `apaomitrefsdiv.lua` | all | Adds a References heading and `#refs` div if missing; one appendix is "Appendix", not "Appendix A" |
@@ -125,7 +127,7 @@ and still return early; the formats column says where it does real work.
 |---|---|---|
 | `apaheader.lua` | all | Periods after level-4/5 headings; in docx marks them `apa-runin` for `docxcontents` to write |
 | `apastriptitle.lua` | all | Copies title/author/date/abstract to `apa*` keys and builds `apaauthordisplay`; in docx clears the originals |
-| `wordcount.lua` | all | `meta.wordn` for the title page |
+| `wordcount.lua` | all | `apa-word-count` for the title page |
 | `frontmatter.lua` | all | Title page, byline, author note, abstract, impact statement, keywords and list markers, as classed blocks for every format, one function per part. For latex and typst wraps the front matter in `Div.apa-frontmatter` for the writer to lay out |
 | `apaquote.lua` | all | A block quote's last paragraph that begins with an em dash becomes a `quote-attribution` div (unless inside a `no-attribution` div); in docx, `NextBlockText` for the paragraphs after the first |
 | `apafigtblappendix.lua` | html, docx, typst | `@fig-`/`@tbl-`/`@ill-` become "Figure A1" links, from `meta["apa-float-labels"]`, which it then removes |
@@ -155,23 +157,30 @@ and still return early; the formats column says where it does real work.
 | `apacaption.lua` | html, docx | Splits Quarto's `Figure 1: caption` into `FigureTitle` and `Caption` |
 | `apaafternote.lua` | all | `AfterWithoutNote` on the paragraph after a float with no note |
 | `docxlayout.lua` | docx | Rebuilds multipanel figures as one table, panel captions above; only a layout grid (one holding images or tables) takes `FigureLayout`, and data tables keep the reference doc's `Table` rules |
-| `apatwocolumntypst.lua` | typst jou | Wraps the block after a wide-float marker in `#place(top, scope: "parent")` |
+| `apatwocolumntypst.lua` | typst jou | Wraps the block after a wide-float marker in `#place(top, scope: "parent")`, and the block after a fit marker in `#apajoufit(need:, span:)` (typst-template.typ); sets Quarto's landscape pages in one column |
 | `citeprocr.lua` | all | Runs citeproc itself (the yml sets `citeproc: false`), meta-analysis asterisks, masked references |
 | `apaandcite.lua` | all | "&" to "and" in narrative citations, possessives, strips meta-analysis asterisks |
 | `crossreflink.lua` | latex | The whole "Figure 1" is the link |
-| `formatlatex.lua` | latex | The LaTeX writer: sets the page by mode (`geometry`: the mode's options, then the document's `margin`, then its own `geometry`; see Page layout across formats), lays out the front matter by mode (the journal masthead and its parts, from `frontmatterlayout`), then wraps the class vocabulary in `apalatex.tex` commands |
+| `formatlatex.lua` | latex | The LaTeX writer: sets the page by mode (`geometry`: the mode's options, then the document's `margin`, then its own `geometry`; see Page layout across formats), lays out the front matter by mode (the journal masthead and its parts, from `frontmatterlayout`), then wraps the class vocabulary in `apalatex.tex` commands; in `jou`, sets Quarto's landscape pages in one column |
 | `apapdfstandard.lua` | latex | Warns when a PDF standard needs tagging and flextable is in use |
 | `thesisfrontmatter.lua` | thesis | Dissertation front matter for every format; last so nothing downstream rewrites it |
 | `htmlcontents.lua` | html | Fills the `list-of-contents` marker |
 | `htmllinkcolor.lua` | html | Link colours as scoped CSS |
 | `docxformatlatexsymbol.lua` | docx | `\LaTeX` and `\TeX` math as plain text |
-| `docxreferencedoc.lua` | docx | The one writer of the reference doc, once a render: fonts, paper size, margins (thesis, then the document's `margin`), line numbers, running head, link-colour styles |
+| `docxequation.lua` | docx | A numbered equation that is a paragraph to itself becomes a borderless three-column table (`ApaEquation`): the equation centred, alone in its paragraph so Word keeps it a display, and its number flush right, taken out of Quarto's `\qquad(1)`; sets `meta["apa-equation-numbers"]` |
+| `docxreferencedoc.lua` | docx | The one writer of the reference doc, once a render: fonts, paper size, margins (thesis, then the document's `margin`), line numbers, running head, link-colour styles; gives Quarto's landscape section breaks the document's own section properties, and an unsized image on a turned page a height that fits it |
 | `docxcontents.lua` | docx | Table of contents and lists of figures/tables as openxml fields, and the run-in level-4/5 headings (`apa-runin`) with their formatting and bookmarks; after `docxreferencedoc`, whose page size it measures |
 | `docxlinkcolor.lua` | docx | Gives each link the character style for its kind (the styles are written by `docxreferencedoc`) |
 
 The yml lists the common filters and each format's own filters separately.
-Within one stage, this file assumes the common ones run first; that has not
-been checked against Quarto's source.
+Within one stage the common ones run first, then the format's own, each in
+the order the yml lists them. Checked in Quarto 1.10.18's source on
+2026-12-03: the extension loader merges `common` into each format with
+`mergeConfigs`, which concatenates the common `filters` ahead of the
+format's; `inject_user_filters_at_entry_points` (`share/filters/main.lua`)
+then inserts each filter before its stage's marker, keeping that order. The
+merge also drops a repeated filter and keeps its first place, so a filter
+listed both in `common` and under a format runs at its `common` place.
 
 ## Contracts between filters
 
@@ -184,20 +193,23 @@ filter across a stage boundary, breaks a consumer that may be far away.
 | `meta.language.*` | `apalanguage.lua` | nearly every filter |
 | `prefix`, `fignum`, `tblnum`, `floatnum` attributes | `crossrefprefix` | `apafloatstoend` (`prefix == ""` means in the body), `floatlatex`, `thesisfloats`, `apacaption` |
 | `meta["apa-float-labels"]` (id → "A1") | `crossrefprefix` | `apafigtblappendix`, which removes it |
-| `apa-appendix` class on the heading that opens an appendix | `crossrefprefix` (its inserted "Appendix X", and an old-style "# Appendix A") | `apafloatstoend`, `apaomitrefsdiv` |
+| `apa-appendix` class on the heading that opens an appendix | `crossrefprefix` (its inserted "Appendix X", and an old-style "# Appendix A") | `apafloatstoend`, `apaomitrefsdiv`, `formattypst`, through `utilsapa.opens_appendix` |
 | `meta["apa-appendix-count"]` | `crossrefprefix` | `apaciteappendix`, `apaomitrefsdiv` |
 | `appendixtitle` attribute | `crossrefprefix` | `apaciteappendix`, `thesiscontents` |
 | `hassubfigs` attribute | `crossrefprefix` | `floatwithsubfigure` |
 | `meta["apa-table-notes"]` | `markdowntable` | `apanote`, `floatlatex`, `formattypst`, through `utilsapa.table_notes` |
 | `apa-note-written` attribute | `floatwithsubfigure`, `floatnote`, `apanote`, all with `utilsapa.note_mark()` (a digest of this document's path) | `apanote`, `floatnote`, `floatlatex` |
 | `// apaquarto-wide-float:<id>` raw typst | `apatwocolumntypstcollect` | `apatwocolumntypst` (wraps the next block; the id is not checked) |
+| `// apaquarto-fit-float:<id>:<ems>:<span>` raw typst | `apatwocolumntypstcollect` | `apatwocolumntypst` (wraps the next block in `#apajoufit`; the id is not checked) |
 | `apatitle`, `apatitledisplay`, `apaauthor`, `apaabstract`, `by-author[].apaauthordisplay` | `apastriptitle` | `frontmatter`, `thesisfrontmatter`, `typst-show.typ` |
-| `meta.wordn` | `wordcount` | `frontmatter` |
+| `apa-word-count` | `wordcount` | `frontmatter` |
 | `meta.description` (running head) | `frontmatter` | `docxreferencedoc` |
-| `jou-running-authors` | `frontmatter` | `typst-show.typ`, `formatlatex` |
+| `apa-running-authors` | `frontmatter` | `typst-show.typ`, `formatlatex` |
+| `apa-affiliations-different` | `apastriptitle` | `frontmatter` |
 | `.list-of-contents`, `.list-of-figures`, `.list-of-tables` Divs | `frontmatter` | `htmlcontents`, `docxcontents`, `formatlatex`, `typstfrontmatter` |
 | `Div.apa-frontmatter` (latex, typst) | `frontmatter` | `formatlatex` and `typstfrontmatter`, which lay it out and remove it |
 | `FigureNote`, `NoIndent` | `utilsapa.make_note` (via `apanote`, `floatwithsubfigure`, `floatlatex`, `formattypst`) | `formatlatex`, css, reference doc, `docxlayout`, `apatwocolumntypst` |
+| Table custom-style `ApaEquation`, `meta["apa-equation-numbers"]` | `docxequation` | `docxreferencedoc` (writes the `ApaEquation` table style, through `referencedoc.patch_equation_style`, only when the field is set), `docxcolumnwidths` (passes such a table over) |
 | `quote-attribution` div (custom-style `QuoteAttribution`), `meta["apa-quote-attribution"]` | `apaquote` | `formatlatex` (`apaquoteattribution` environment), `formattypst` (right-aligned), `apa.css`, `docxreferencedoc` (writes the `QuoteAttribution` style, through `referencedoc.patch_attribution_style`, only when the field is set) |
 | `FigureTitle`, `Caption` | `apacaption` | `docxlayout`, `docxcontents`, css, reference doc |
 | `FigureWithNote`, `FigureWithoutNote` | `apafloat` | `apaafternote`, `docxlayout` |
@@ -250,6 +262,9 @@ at pre-quarto.
   the same way and kept with the note's first two lines (`\apafigurekeepend`),
   and a long note runs on to the next page instead of being cut off at the
   foot of an unbreakable float (#171, `tests/layout-figure-note-break.qmd`).
+  When the page is already overfull as the box arrives, it allows a break
+  rather than forcing one, which fired twice and left a blank page
+  (`tests/latex-keep-full-page.qmd`).
   A short table (`short_table`: one pandoc-written table of 15 rows or fewer,
   no package's own latex) is set as a tabular with `\apalongtableastabular`,
   boxed whole with its title and caption and kept with its note the same way,
@@ -312,9 +327,26 @@ shape changes.
 - The docx one-cell wrapper table and per-panel tables: `apaextractfigure`,
   `docxlayout`.
 - LaTeX `Word~\ref{...}`: `crossreflink`.
+- How pandoc names a heading's bookmark in .docx: `docxcontents` and
+  `thesisdocx` write links, `PAGEREF` fields and some bookmarks themselves,
+  and must use pandoc's names. Up to Quarto 1.10 a name is the identifier
+  (hashed past 40 characters); the 1.12 pre-release puts `_` before every
+  name and hashes one with a hyphen. `utilsapa.docx_bookmark_name` asks the
+  pandoc in use, and `run-tests.R` fails any .docx with a link to a bookmark
+  it does not have.
+- How pandoc writes the XML of a .docx part it takes from the reference doc
+  (attribute order, `/>` spacing): `run-tests.R` puts docx-xml and
+  docx-styles checks in one form before comparing.
 - Classes `cell`, `quarto-layout-cell`, `quarto-layout-cell-subref`,
   `quarto-layout-panel`, `quarto-embed-nb-cell`, attribute `ref-parent`:
   `apanote`, `embednote`.
+- Quarto's landscape mode (`post-landscape-div`, after post-quarto and
+  before post-render) and the raw blocks it writes: `\begin{landscape}` and
+  `\end{landscape}` (`formatlatex`), `#set page(flipped: true)` and
+  `#set page(flipped: false)` (`apatwocolumntypst`), and in .docx an empty
+  `<w:sectPr>` and one holding only an A4 `pgSz` (`docxreferencedoc`). A
+  change to any of them leaves it unrecognised and the page as Quarto sets
+  it (guarded by `landscape-floats.qmd`).
 - `PANDOC_WRITER_OPTIONS.reference_doc`: `docxreferencedoc` rewrites that
   file on disk (through `referencedoc.lua`), which is usually the installed
   `_extensions/apaquarto/apaquarto.docx`. Never commit it straight after a
@@ -337,8 +369,18 @@ Recorded so a change does not make it worse. Roughly in order of payoff.
    and the next render restores them, and `check_reference_doc()` in
    `tests/run-tests.R` stops a mid-patch file from being committed. Every
    read and write goes through `referencedoc.lua`, and only
-   `docxreferencedoc` writes, once a render. What is left: two renders at
-   once against the same installed file can still race on it.
+   `docxreferencedoc` writes, once a render. A per-render copy is not
+   possible from a filter: setting `PANDOC_WRITER_OPTIONS.reference_doc` in
+   a filter is accepted and reads back, but the writer uses the path it was
+   given (checked with pandoc 3.10 on 2026-12-05); only a custom writer
+   could choose another, and filters would then no longer see `FORMAT` as
+   `docx`. So the file stays shared. `referencedoc.write` replaces it with a
+   finished file (written beside it, then renamed over it) rather than
+   emptying and rewriting it, so a render reading it at that moment no
+   longer finds it half written; it writes nothing when a render changes
+   nothing. What is left: two renders at once can each find the other's
+   changes in the file, so one .docx may take the other's margins or running
+   head. `run-tests.R` therefore still takes docx renders in turn.
 3. **Two front-matter systems**: `frontmatter.lua` and `thesisfrontmatter.lua`
    each lay out a first page. In thesis mode `frontmatter.lua` now builds
    only the title and the running head (both still needed) and skips the
@@ -367,6 +409,8 @@ margins. What each format reads, and where:
 - **A figure under its caption.** 20pt from the caption's baseline to the picture in every format. The .pdf's `\apafigureskip` (1.2em) first takes the caption's depth back (`\vskip-\prevdepth`), as tables do, so descenders no longer move the picture; .docx's `Caption` style has no space after, its picture paragraph standing a double-spaced caption line's depth below. `space-below` in `run-tests.R` measures across the page, since typst centres a picture. `tests/layout-figure-space.qmd`.
 - **A .docx table's column widths.** A table with a cell too long for a source line gets relative widths from its dashes, which pandoc writes to Word as a fixed layout; Word takes its cell margins out of a column and breaks a word too wide for what is left, where latex and typst let it run over. `docxcolumnwidths.lua` measures each column's longest word (Times metrics at 12pt, 8% to spare, pictures' alt text left out) against its share of a 6in text, widens a column that is short to its need, takes the room from the others in proportion, and leaves Word to size a table whose words cannot all fit. A table without widths is Word's to size already. `tests/docx-column-widths.qmd`.
 - **Space around a figure or table.** Outside journal mode, a blank line of the text's spacing above and below, as APA asks of a manuscript and a student paper: the .pdf's in-flow group adds `\addvspace{\baselineskip}` on either side, for figures as for tables; typst's `floatspace` defaults to `spacing + leading + 0.66em` (a line is its leading plus a capital's height) and is used above and below; .docx sets it all as space before, 552 twips (a Word double-spaced line): before `FigureTitle`, and before whatever follows a float, as `apaafternote.lua` arranges it — `AfterWithoutNote` on a paragraph, a one-point spacer paragraph before a heading or list (Word drops space before at the top of a page, so the spacer leaves no gap there), nothing before another float, and quarto's empty paragraph after a float taken out. Never as space after a note or picture, because Word adds space after to the next paragraph's space before, and two floats in a row stood two blank lines apart; .html gives `.FigureWithNote, .FigureWithoutNote` a 2em margin. Journal mode sets its own 9pt. A .pdf table in the flow is set flush left (`\LTleft` 0) with no `\LTpost` or `\apatablenotegap`, so its note is the next line under its rule. Its top rule stands 15pt under the caption's letters in every paged format: a fixed `\LTpre` of 15.5pt in the .pdf (a short table's tabular takes it less `\lineskip`), typst's own block spacing, and in .docx a table's caption in `Table Caption` (no space after; `apacaption.lua`), where a figure's keeps `Caption`. `tests/layout-float-space.qmd`.
+- **A journal article's table and its width.** In the .pdf's two columns a table pandoc writes is fitted by `floatlatex.lua` and `\apajoufitbegin` (`apalatex.tex`): the table is set in a box before its float begins, and the float chosen for it. A table of natural widths (short source lines, `l`/`r` columns) is set and measured: wider than its column, it spans both (`table*`), and wider than the page it is scaled down to the page. A table of shares (a source line over 72 characters, `p` columns that pandoc sizes as shares of `\linewidth`) never overflows but wraps, and broke its words in a column; `floatlatex.lua` works out the line it needs for every column to hold its longest word (`utilsapa.longest_words`, in ems, plus `2(n-1)\tabcolsep`), and a table needing more than its column spans both, set against the page's width, or against the line it needs and then scaled down when even the page is too narrow. `apa-twocolumn: true` spans as before, without measuring; `apa-twocolumn: false` keeps the table in its column, scaled down to it. Tables a package writes, and panel grids, are left alone. `tests/latex-jou-table-fit.qmd`. Typst does the same with a needed width worked out for both kinds of table, since it cannot measure a table apart from its figure (a caption measures as one unwrapped line): `apatwocolumntypstcollect.lua` works it out at pre-ast from the words (`utilsapa.word_ems`; a table of shares as above, one of natural widths as its widest cells side by side, each with its 5pt insets), and `apajoufit` in `typst-template.typ` compares it with the column, worked out from the page and its margins in `context`: a parent-scoped float inside `layout()` stays in the column. Only the table is scaled (a `show table` rule), so the figure's number, title and note keep their size. `tests/typst-jou-table-fit.qmd`.
+- **Landscape pages.** Quarto turns the pages of a `.landscape` div itself; apaquarto only mends what it gets wrong. In `jou` the turned page is set in one column and the pages after it in two again (`formatlatex.lua`, `apatwocolumntypst.lua`); without that it kept both columns. In .docx Quarto's two section breaks carry no headers (the first section has none to inherit, so the running head and page numbers went until the turned pages ended) and an A4 page; `docxreferencedoc.lua` gives both the body section's properties, the turned one with its width and height and its margins turned (a dissertation's binding margin goes to the top), and in a thesis moves the body's `w:start="1"` to the first of them. Pandoc narrows an unsized image to the upright text width, which is most of a turned page's height, so `docxreferencedoc.lua` gives one on a turned page a height no greater than the page leaves once its title, caption and note are counted in lines (`tests/docx-landscape-image.qmd`). The .pdf keeps the running head on the paper's long edge (pdflscape turns only the text block), where typst and Word put it at the top of the turned page. `tests/landscape-floats.qmd`.
 - **Headings outside journal mode.** No space above or below any level, in the .pdf as in typst: a heading takes one line in the text's own spacing, as APA asks. The .pdf's `\titlespacing` "before" is 0pt; it was `\baselineskip`, which titlesec adds on top of the line spacing, so every heading had a blank line above it. `tests/layout-manuscript.qmd` measures body line to body line across a heading (48pt), since pdftools boxes bold a point or two taller than roman.
 - **Journal headings.** Levels 1 to 3 match between the .pdf and typst and follow `JEP.pdf`: a point larger than the body, 26pt baseline to baseline above, 18pt below, lines a point deeper than the body's. The .pdf sets them in `\apajouheadings` (`apalatex.tex`); typst with `headinggrow`, `headingabove` and `headingspace` in the `jou` layout. The two use different numbers for the same page because titlesec adds space to a line while typst measures from the edge of the text: measure the page, not the source.
 - **Block quotations.** Indented on the left only, in every format and mode: 0.5in, and 16pt in `jou`, as the Group Dynamics article in `quote.pdf` sets one. The .pdf sets them in `\apaquote`, `\apajouquote` and `\apathesisquote`, each with `\parsep` at 0 so that a quotation's paragraphs and its attribution are spaced like its lines; typst with `quoteinset` and `quoteinsetright` (0 by default); .docx in the reference doc's Block Text and `QuoteAttribution` styles; .html in `apa.css`. Typst's own `quote` keeps a right inset that a `set pad` rule does not reach, so block quotes are shown in a `pad` of apaquarto's own. A dissertation's quotation (`\apathesisquote`, typst's `thesisleading` and `thesissingleleading`) is single spaced at 14pt and stands a double space (24pt) from the body on either side in both, measured in `tests/layout-thesis.qmd`. In typst, `apaparindent` says `all` outright from Typst 0.13: a bare length set inside something set `all: true` keeps that `all: true`, which had indented the first paragraph of a journal's quotation.

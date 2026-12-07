@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.10.18">
+<meta name="generator" content="quarto-1.11.9">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
@@ -38,14 +38,15 @@ ul.task-list li input[type="checkbox"] {
 <meta name="quarto:offset" content="./">
 <script src="site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
 <script src="site_libs/quarto-html/popper.min.js"></script>
 <script src="site_libs/quarto-html/tippy.umd.min.js"></script>
 <script src="site_libs/quarto-html/anchor.min.js"></script>
 <link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-cd7887e84e52f55155f4c8c25769eed1.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-0bd2454e6caf42014b84f316df4975e0.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -107,11 +108,11 @@ window.Quarto = {
 
 </head>
 
-<body class="floating nav-fixed quarto-light">
+<body class="floating nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
 
 <div id="quarto-search-results"></div>
   <header id="quarto-header" class="headroom fixed-top">
-    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="./index.html" class="navbar-brand navbar-brand-logo">
@@ -122,8 +123,7 @@ window.Quarto = {
     <span class="navbar-title">APAQUARTO: Writing Reproducible Documents in APA Style</span>
     </a>
   </div>
-            <div id="quarto-search" class="" title="Search"></div>
-          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
   <span class="navbar-toggler-icon"></span>
 </button>
           <div class="collapse navbar-collapse" id="navbarCollapse">
@@ -171,18 +171,21 @@ window.Quarto = {
           </div> <!-- /navcollapse -->
             <div class="quarto-navbar-tools">
 </div>
+            <div id="quarto-search" class="" title="Search"></div>
       </div> <!-- /container-fluid -->
     </nav>
 </header>
 <!-- content -->
 <div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
 <!-- sidebar -->
-  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
-    <nav id="TOC" role="doc-toc" class="toc-active">
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Section">
+    <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
     <h2 id="toc-title">On this page</h2>
    
   <ul>
   <li><a href="#future-version-wishlist" id="toc-future-version-wishlist" class="nav-link active" data-scroll-target="#future-version-wishlist">Future Version Wishlist</a></li>
+  <li><a href="#version-7.0.4" id="toc-version-7.0.4" class="nav-link" data-scroll-target="#version-7.0.4">Version 7.0.4</a></li>
+  <li><a href="#version-7.0.3" id="toc-version-7.0.3" class="nav-link" data-scroll-target="#version-7.0.3">Version 7.0.3</a></li>
   <li><a href="#version-7.0.2" id="toc-version-7.0.2" class="nav-link" data-scroll-target="#version-7.0.2">Version 7.0.2</a></li>
   <li><a href="#version-7.0.1" id="toc-version-7.0.1" class="nav-link" data-scroll-target="#version-7.0.1">Version 7.0.1</a></li>
   <li><a href="#version-7.0.0" id="toc-version-7.0.0" class="nav-link" data-scroll-target="#version-7.0.0">Version 7.0.0</a></li>
@@ -274,7 +277,7 @@ window.Quarto = {
     <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
     </div>
 <!-- main -->
-<main class="content" id="quarto-document-content">
+<main class="content" id="quarto-document-content" tabindex="-1">
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
@@ -297,21 +300,31 @@ window.Quarto = {
 
 <section id="future-version-wishlist" class="level1">
 <h1>Future Version Wishlist</h1>
+</section>
+<section id="version-7.0.4" class="level1">
+<h1>Version 7.0.4</h1>
 <ul>
-<li>Implement missing .pdf features
+<li>2026-12-06</li>
+<li>In .docx a picture given no size on a landscape page is made short enough for the page to hold it with its title, caption and note; it had been as wide as the upright page, and its note, or the picture itself, ran onto the next page.</li>
+<li><a href="https://github.com/wjschne/apaquarto/issues/178">#178</a> In typst an image figure given both <code>fig-alt</code> and <code>apa-note</code> prints its note once; under Quarto 1.11 the note was printed a second time after the figure.</li>
+</ul>
+</section>
+<section id="version-7.0.3" class="level1">
+<h1>Version 7.0.3</h1>
 <ul>
-<li>Tables in .pdf jou mode should fit automatically.</li>
-</ul></li>
-<li>Implement missing .docx features
-<ul>
-<li>Right-align equation numbers</li>
-</ul></li>
+<li>2026-12-05</li>
+<li>In .pdf journal mode a table too wide for its column spans both columns, and one too wide even for the page is scaled down to fit it; a table had run past its column, or broken its words to fit inside it.</li>
+<li>In typst journal mode tables are fitted to the page the same way; a table too wide for its column had kept to it, its cells running over one another.</li>
+<li>In .docx a numbered equation is centred with its number flush right on the same line, as in .pdf and typst; the number had been set inside the equation, a short gap after it.</li>
+<li>Tables and figures in a <a href="https://quarto.org/docs/authoring/article-layout.html#landscape-mode">landscape</a> div are set on turned pages in every format: journal mode sets those pages in one column, and in .docx the pages before and on them keep the running head and page numbers and are the document’s paper size rather than A4.</li>
+<li>In .pdf a table or figure set in the text no longer leaves a blank page before it when the text above it has just filled a page.</li>
+<li>In .docx two renders at once no longer stop with a “Data.Binary.Get” error from finding the reference document half written.</li>
 </ul>
 </section>
 <section id="version-7.0.2" class="level1">
 <h1>Version 7.0.2</h1>
 <ul>
-<li>2026-10-07</li>
+<li>2026-12-04</li>
 <li>In thesis mode no logo is drawn, so a <code>_brand.yml</code> logo no longer appears behind every page in typst.</li>
 <li>In thesis mode each member of the examining committee on the title page is a paragraph with a hanging indent, so a long entry turns under itself, in .pdf, typst, .docx and .html.</li>
 <li><a href="https://github.com/wjschne/apaquarto/issues/157">#157</a> In .pdf the title and authors are written into the file’s metadata, so <code>pdf-standard: ua-2</code> no longer fails for a missing <code>dc:title</code>.</li>
@@ -321,12 +334,25 @@ window.Quarto = {
 <li>In .docx a figure or table followed directly by another stands one blank line from it, not two.</li>
 <li>A table’s top rule stands the same distance under its caption in .pdf, typst and .docx; .docx had six points more, and the .pdf’s distance stretched with the page.</li>
 <li>A table’s rows are spaced alike in every format, double by default (single in journal and doc modes), and the new <code>table-spacing</code> option sets them single, one-and-a-half or double spaced.</li>
+<li><code>table-spacing</code> can be given to one table, as a chunk option or on a markdown table’s caption, to space it apart from the document’s other tables; given to a flextable or other package’s table, which sets its own spacing, it warns that it has no effect.</li>
+<li>In typst a cell that wraps in a flextable or other package’s table is single spaced, as in .docx and .html, where it had taken the document’s table spacing.</li>
+<li>In typst a long table breaks over pages, between its rows, as in .pdf; every table had been held whole, so a long one went to the next page without its title, and one taller than a page ran off its foot.</li>
 <li>In typst a table’s rules stand as far from its text as booktabs sets them in .pdf, where they had stood as close as the next row, and a table without a header row no longer has a rule over its second row.</li>
 <li>In typst a table’s rules are as heavy as in .pdf, about a point above and below the table and 0.6 points under its header, where all three had been half a point.</li>
 <li>A table’s or figure’s note stands the same distance under it in .pdf, typst and .docx; .docx had 10 points less, and in .pdf it varied by a point or two with the table’s columns and the caption’s letters.</li>
 <li>In .docx and typst a table’s header cells sit at the foot of their row and its body cells at the top of theirs, as in .pdf; .docx had centred every cell in its row, and typst had set the header cells at the top.</li>
 <li>A figure’s picture stands the same distance under its caption in .pdf, typst and .docx; .docx had six points more, and in .pdf a caption ending in a line with a descender stood two points further off.</li>
 <li>In .docx a table column too narrow for its longest word is widened, so that Word no longer breaks a short heading such as “Num” across two lines.</li>
+<li>In .docx a heading or list that directly follows a table without a note stands a blank line below it, where it had no space above it at all.</li>
+<li><a href="https://github.com/wjschne/apaquarto/pull/172">#172</a> In .pdf a ragged-right line ends short rather than in a hyphenated word, as APA asks.</li>
+<li><a href="https://github.com/wjschne/apaquarto/pull/176">#176</a> In .pdf a link to a table or figure in an appendix (Table A2) goes to that float, not to the body’s float with the same number (Table 2).</li>
+<li>In a dissertation every kind of link is black unless the document names a colour for it.</li>
+<li>In a dissertation a block quotation is indented half an inch on the right as well as the left, as the Graduate School asks.</li>
+<li>In a dissertation the examining committee stands at the foot of the title page however many members it names, and a long committee no longer runs onto the next page.</li>
+<li>In a dissertation’s contents a title too long for one line turns over before the column of page numbers, the labels CHAPTER and APPENDICES stand apart from the entries above them, and in .docx every entry’s page number is flush right however deeply the entry is indented.</li>
+<li>In a dissertation the copyright notice is set as a centred block, with its reservation of rights under a rule.</li>
+<li>In typst a markdown table with an identifier in its caption no longer stops the render under the Quarto 1.12 pre-release with a label that “occurs multiple times in the document”.</li>
+<li>In .docx the links and page numbers of the table of contents, the lists of figures and tables, a dissertation’s contents, and links to run-in headings find their headings under the Quarto 1.12 pre-release, whose pandoc names Word bookmarks differently.</li>
 </ul>
 </section>
 <section id="version-7.0.1" class="level1">
@@ -1135,7 +1161,8 @@ window.Quarto = {
           return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
       }
       // Inspect non-navigation links and adorn them if external
-     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
       for (var i=0; i<links.length; i++) {
         const link = links[i];
         if (!isInternal(link.href)) {
@@ -1144,8 +1171,69 @@ window.Quarto = {
           if (link.dataset.originalHref !== undefined) {
             link.href = link.dataset.originalHref;
           }
+          if (!link.classList.contains('no-external-icon')) {
+          }
         }
       }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
     function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
       const config = {
         allowHTML: true,
@@ -1159,6 +1247,7 @@ window.Quarto = {
         interactiveBorder: 10,
         theme: 'quarto',
         placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
       };
       if (contentFn) {
         config.content = contentFn;
@@ -1321,44 +1410,54 @@ window.Quarto = {
           const lineIds = lines.map((line) => {
             return targetCell + "-" + line;
           })
-          let top = null;
-          let height = null;
-          let parent = null;
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
           if (lineIds.length > 0) {
-              //compute the position of the single el (top and bottom and make a div)
-              const el = window.document.getElementById(lineIds[0]);
-              top = el.offsetTop;
-              height = el.offsetHeight;
-              parent = el.parentElement.parentElement;
-            if (lineIds.length > 1) {
-              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
-              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
-              height = bottom - top;
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
             }
-            if (top !== null && height !== null && parent !== null) {
-              // cook up a div (if necessary) and position it 
-              let div = window.document.getElementById("code-annotation-line-highlight");
-              if (div === null) {
-                div = window.document.createElement("div");
-                div.setAttribute("id", "code-annotation-line-highlight");
-                div.style.position = 'absolute';
-                parent.appendChild(div);
-              }
-              div.style.top = top - 2 + "px";
-              div.style.height = height + 4 + "px";
-              div.style.left = 0;
-              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
-              if (gutterDiv === null) {
-                gutterDiv = window.document.createElement("div");
-                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
-                gutterDiv.style.position = 'absolute';
-                const codeCell = window.document.getElementById(targetCell);
-                const gutter = codeCell.querySelector('.code-annotation-gutter');
-                gutter.appendChild(gutterDiv);
-              }
-              gutterDiv.style.top = top - 2 + "px";
-              gutterDiv.style.height = height + 4 + "px";
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
             }
+            placeBand(gutterDiv, el, lastEl);
             selectedAnnoteEl = annoteEl;
           }
         };
@@ -1456,6 +1555,9 @@ window.Quarto = {
       }
     }
   });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
   </script>
 </div> <!-- /content -->
 

@@ -73,6 +73,18 @@ script_path <- local({
 tests_dir <- dirname(script_path)
 root_dir <- dirname(tests_dir)
 results_dir <- file.path(tests_dir, "_results")
+
+# Where the docx turn is kept (see run_job): in the system's temporary folder
+# rather than in _results/_workers, which on a machine that syncs the
+# repository (Dropbox) is a folder the sync client watches. It held the lock
+# directory for a moment as it was removed, the removal failed without a word,
+# and every docx job after it waited for a turn that never came. Named after
+# the run's worker folder, so that two checkouts do not share a turn, and the
+# same for the driver and every worker, which share the temporary folder.
+docx_lock_path <- function(work_dir) {
+  file.path(dirname(tempdir()),
+            paste0("apaquarto-docx-", gsub("[^A-Za-z0-9]+", "-", work_dir), ".lock"))
+}
 snapshot_dir <- file.path(tests_dir, "_snapshots")
 
 # ------------------------------------------------------------------ helpers --
@@ -415,6 +427,36 @@ docx_xml <- function(path) {
   paste(readLines(doc[1], warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 }
 
+# Every complete tag in xml written one way: its attributes in order of name,
+# and an empty element closed with a space before the slash. Pandoc used to
+# rewrite the parts of a .docx it took from the reference doc in that form,
+# and the pandoc of the Quarto 1.12 pre-release copies them as they were
+# written, so the same document came out with its attributes in another
+# order, and checks of docx-xml and docx-styles failed on nothing but that.
+# Both the output and the strings looked for are put in this form, so a check
+# can be written in any order. A string that holds only part of a tag is left
+# as it is, and matches only if that part is in order and spaced as above:
+# write the whole tag, or attributes from its end in order of name.
+canonical_tag <- function(tag) {
+  name <- sub("^<([^[:space:]/>]+).*$", "\\1", tag)
+  attrs <- regmatches(tag, gregexpr("[^[:space:]=<>/]+=\"[^\"]*\"", tag))[[1]]
+  keys <- sub("=.*$", "", attrs)
+  attrs <- attrs[order(keys, method = "radix")]
+  empty <- grepl("/[[:space:]]*>$", tag)
+  paste0("<", name, if (length(attrs)) " " else "", paste(attrs, collapse = " "),
+         if (empty) " />" else ">")
+}
+
+canonical_xml <- function(xml) {
+  at <- gregexpr("<[A-Za-z][^[:space:]/>]*([[:space:]]+[^[:space:]=<>/]+=\"[^\"]*\")*[[:space:]]*/?>",
+                 xml)
+  tags <- regmatches(xml, at)[[1]]
+  if (length(tags) == 0) return(xml)
+  regmatches(xml, at) <- list(vapply(tags, canonical_tag, character(1),
+                                     USE.NAMES = FALSE))
+  xml
+}
+
 # The words of a .docx, with the markup taken away. Word splits a sentence over
 # as many runs as it likes, so the runs are joined before anything is looked
 # for in them; a check for a phrase would otherwise fail on where word happened
@@ -437,8 +479,8 @@ text_of <- function(path, how, squash = FALSE) {
   text <- switch(
     how,
     "docx-text" = docx_text(path),
-    "docx-xml" = docx_xml(path),
-    "docx-styles" = docx_part(path, "word/styles[.]xml$"),
+    "docx-xml" = canonical_xml(docx_xml(path)),
+    "docx-styles" = canonical_xml(docx_part(path, "word/styles[.]xml$")),
     "pdf" = {
       if (!requireNamespace("pdftools", quietly = TRUE)) {
         stop("the pdftools package is needed to read .pdf output")
@@ -543,15 +585,21 @@ check_reference_doc <- function() {
   if (!file.exists(refdoc)) return(invisible())
   tmp <- tempfile()
   on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
-  # Two parts of the reference document are written into by a render and put
+  # Parts of the reference document are written into by a render and put
   # back by the next one: the section properties, which carry the page size,
-  # the margins and the line numbering, and the stylesheet, which carries the
-  # link colours and the styles of tables spaced on their own. Each leaves a
-  # marker behind while it is patched, and a marker in the committed file
-  # means a render's leavings were committed with it.
-  parts <- c("word/document.xml", "word/styles.xml")
+  # the margins and the line numbering, the stylesheet, which carries the
+  # link colours and the styles of tables spaced on their own, and the
+  # headers, which carry the running head. Each leaves a marker behind while
+  # it is patched, and a marker in the committed file means a render's
+  # leavings were committed with it. The headers were not read until
+  # 2026-12-04, and the committed file had carried the running head of
+  # template.qmd for some time.
+  headers <- grep("^word/header[0-9]*[.]xml$", unzip(refdoc, list = TRUE)$Name,
+                  value = TRUE)
+  parts <- c("word/document.xml", "word/styles.xml", headers)
   markers <- c("apaquarto-original-", "apaquarto-link-styles",
-               "apaquarto-table-spacings")
+               "apaquarto-table-spacings", "apaquarto-quote-attribution",
+               "apaquarto-equation-style")
   for (part in parts) {
     xml <- tryCatch(
       readLines(unzip(refdoc, part, exdir = tmp), warn = FALSE),
@@ -563,7 +611,8 @@ check_reference_doc <- function() {
              part, " still carries a ", marker, " marker left by a docx ",
              "render. Render any document to docx, with no colour fields and ",
              "no numbered-lines and not in thesis mode, to restore it, then ",
-             "commit that.")
+             "commit that. A running head in a header is restored only by ",
+             "hand: put the control kept in the marker back in its place.")
       }
     }
   }
@@ -649,6 +698,10 @@ run_job <- function(job) {
   # Anything a previous run left behind, so that a render that quietly produces
   # nothing cannot be read as a pass on the last run's output.
   unlink(unname(artifacts_of(stem)))
+  # LaTeX's log too, which is not an output a check reads but is kept when a
+  # render fails: left over from an earlier run, it would be kept in place of
+  # the failure's own.
+  unlink(file.path(tests_dir, paste0(stem, ".log")))
 
   # unlink() reports nothing useful on windows, where a file another process
   # holds open -- a sync client, a virus scanner, a pdf viewer -- simply stays.
@@ -674,14 +727,24 @@ run_job <- function(job) {
   # are taken in turn; every other format still runs alongside them. The turn
   # is a directory, which only one process can create, as a claim is.
   docx_lock <- if (!is.null(opt_worker) && grepl("docx", job$to, fixed = TRUE)) {
-    file.path(opt_worker, "docx.lock")
+    docx_lock_path(opt_worker)
   }
   take_docx_turn <- function() {
     if (is.null(docx_lock)) return(invisible())
     while (!dir.create(docx_lock, showWarnings = FALSE)) Sys.sleep(0.1)
   }
+  # The turn has to end, or every docx job after this one waits for it
+  # forever. unlink() reports nothing on windows when another process holds
+  # the directory for a moment, so its going is checked, and tried again.
   end_docx_turn <- function() {
-    if (!is.null(docx_lock)) unlink(docx_lock, recursive = TRUE)
+    if (is.null(docx_lock)) return(invisible())
+    for (attempt in 1:50) {
+      unlink(docx_lock, recursive = TRUE)
+      if (!dir.exists(docx_lock)) return(invisible())
+      Sys.sleep(0.2)
+    }
+    stop("could not remove ", docx_lock, ", which every other docx job ",
+         "is waiting for; remove it and run the tests again")
   }
 
   render <- function() {
@@ -703,8 +766,16 @@ run_job <- function(job) {
   # cannot remove: "The process cannot access the file because it is being
   # used by another process (os error 32)". Nothing in the document is wrong,
   # so the render is given one more go.
+  #
+  # The same for Quarto's project cache. Every fixture renders in the one
+  # project, so the workers share .quarto/project-cache, and when they open it
+  # at the same moment, as they all do at the start of a run, one can stop at
+  # "database is locked (Quarto cache: ...)", as the first job of a run did on
+  # macos in CI (2026-12-07).
+  transient <- c("os error 32", "database is locked")
   if (!is.null(status) && status != 0 &&
-      any(grepl("os error 32", rendered, fixed = TRUE))) {
+      any(vapply(transient, function(text) any(grepl(text, rendered, fixed = TRUE)),
+                 logical(1)))) {
     Sys.sleep(3)
     rendered <- render()
     status <- attr(rendered, "status")
@@ -715,6 +786,18 @@ run_job <- function(job) {
   if (!is.null(status) && status != 0) {
     note_failure(id, paste0("render failed (exit ", status, "); see ",
                             basename(log_file)))
+    # A .pdf that LaTeX could not make says why only in LaTeX's own log, which
+    # quarto leaves beside the fixture and names in "see <fixture>.log for
+    # more information". CI uploads only _results, so it is kept there, with
+    # the .tex it was made from (2026-12-07: a windows render of orcid-mark
+    # failed in lualatex and its log was not uploaded).
+    for (ext in c("log", "tex")) {
+      kept <- file.path(tests_dir, paste0(stem, ".", ext))
+      if (file.exists(kept)) {
+        file.copy(kept, file.path(results_dir, paste0(id, ".latex.", ext)),
+                  overwrite = TRUE)
+      }
+    }
     return(invisible())
   }
 
@@ -747,20 +830,26 @@ run_job <- function(job) {
       next
     }
     text <- text_of(path, reader$how, reader$squash)
+    # A docx xml check is looked for in the form its text was put in.
+    looked_for <- if (reader$how %in% c("docx-xml", "docx-styles")) {
+      canonical_xml
+    } else {
+      identity
+    }
 
     for (needle in wanted$contains) {
-      if (!grepl(needle, text, fixed = TRUE)) {
+      if (!grepl(looked_for(needle), text, fixed = TRUE)) {
         note_failure(id, paste0(key, " is missing: ", needle))
       }
     }
     for (needle in wanted$absent) {
-      if (grepl(needle, text, fixed = TRUE)) {
+      if (grepl(looked_for(needle), text, fixed = TRUE)) {
         note_failure(id, paste0(key, " should not contain: ", needle))
       }
     }
     for (needle in names(wanted$count)) {
       expected <- as.integer(wanted$count[[needle]])
-      actual <- count_of(text, needle)
+      actual <- count_of(text, looked_for(needle))
       if (actual != expected) {
         note_failure(id, paste0(key, " has ", actual, " of [", needle,
                                 "], expected ", expected))
@@ -773,13 +862,36 @@ run_job <- function(job) {
       from <- 1L
       for (needle in wanted$order) {
         rest <- substring(text, from)
-        at <- regexpr(needle, rest, fixed = TRUE)
+        at <- regexpr(looked_for(needle), rest, fixed = TRUE)
         if (at < 0) {
           note_failure(id, paste0(key, " is missing, in order: ", needle))
           break
         }
         from <- from + at + attr(at, "match.length") - 1L
       }
+    }
+  }
+
+  # ------------------------------------------------------- docx bookmarks --
+  # Every link inside a .docx, and every PAGEREF field, names a bookmark the
+  # document has. apaquarto writes contents lines, lists of figures and run-in
+  # headings itself, and names their bookmarks the way pandoc names its own
+  # (utilsapa.docx_bookmark_name); pandoc has changed how it names them, and a
+  # name that differs gives a link that goes nowhere and a page number of
+  # "Error! Bookmark not defined." Checked for every docx job, so that no
+  # fixture has to know which names the pandoc in use chooses.
+  if ("docx" %in% names(produced)) {
+    xml <- docx_xml(produced[["docx"]])
+    # What the pattern's one group matched, wherever the pattern does
+    found <- function(pattern) {
+      hits <- regmatches(xml, gregexpr(pattern, xml))[[1]]
+      unique(sub(pattern, "\\1", hits))
+    }
+    bookmarks <- found("<w:bookmarkStart[^>]*w:name=\"([^\"]+)\"")
+    wanted <- c(found("<w:hyperlink[^>]*w:anchor=\"([^\"]+)\""),
+                found("PAGEREF ([^ \\\\<]+)"))
+    for (name in setdiff(unique(wanted), bookmarks)) {
+      note_failure(id, paste0("docx links to a bookmark it does not have: ", name))
     }
   }
 
@@ -813,6 +925,23 @@ run_job <- function(job) {
 
   job_failed <- any(startsWith(failures, paste0(id, ":"))) ||
     any(startsWith(known, paste0(id, ":")))
+  # A failed job's output, kept in _results as <id>.<ext>: the next job of the
+  # same fixture clears what this one made before it renders, so the file a
+  # check read would otherwise be gone by the end of the run, and CI uploads
+  # only _results. A docx job also keeps the reference doc as its render left
+  # it, since docxreferencedoc.lua patches that file and the next docx render
+  # puts it back.
+  if (job_failed) {
+    for (ext in names(produced)) {
+      file.copy(produced[[ext]], file.path(results_dir, paste0(id, ".", ext)),
+                overwrite = TRUE)
+    }
+    if (grepl("docx", job$to, fixed = TRUE)) {
+      file.copy(file.path(tests_dir, "_extensions", "apaquarto", "apaquarto.docx"),
+                file.path(results_dir, paste0(id, ".reference.docx")),
+                overwrite = TRUE)
+    }
+  }
   if (!job_failed) {
     say("  ", pass_mark)
     if (!is.null(current_known)) {
@@ -898,6 +1027,9 @@ if (opt_jobs <= 1) {
   # Their own output goes to a log each, which is where to look when one stops.
   work_dir <- file.path(results_dir, "_workers")
   unlink(work_dir, recursive = TRUE)
+  # A turn left by a run that was stopped partway, which would hold up every
+  # docx job of this one
+  unlink(docx_lock_path(work_dir), recursive = TRUE)
   dir.create(file.path(work_dir, "claims"), recursive = TRUE, showWarnings = FALSE)
   dir.create(file.path(work_dir, "done"), recursive = TRUE, showWarnings = FALSE)
   rscript <- file.path(R.home("bin"),

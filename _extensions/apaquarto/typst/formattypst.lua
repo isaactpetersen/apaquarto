@@ -1,3 +1,25 @@
+-- The typst writer: everything apaquarto does to a typst document that the
+-- template (typst-template.typ, typst-show.typ) cannot do by itself.
+--
+-- In order, as the passes at the end of this file run:
+--   1. Fonts (a stack becomes a list), the body indent, `table-spacing`, and
+--      the words it needs from the language, handed to the template as meta.
+--   2. The front matter laid out for the document's mode (typstfrontmatter.lua).
+--   3. Tables pandoc writes given booktabs rules and padding (`rule_table`).
+--   4. A note on a code cell around one float handed down to the float.
+--   5. Every float's note written inside the float, from floatrecord.lua, and
+--      a laid-out figure's panels built into a `#grid` with APA panel labels.
+--   6. `\LaTeX` and `\TeX` math as plain text.
+--   7. Hanging references (`#refs`) and `NoIndent` divs.
+--   8. The whole document: line numbers, the spacer before a first paragraph,
+--      and appendix counters.
+--
+-- It runs at post-quarto, before every common post-render filter, so it never
+-- sees what apanote.lua, apacaption.lua or citeprocr.lua add; apanote.lua
+-- writes the notes this leaves (a cell drawing several floats). Floats are
+-- marked as having their note (utilsapa.note_mark) so that nothing writes it
+-- twice. See ARCHITECTURE.md, "A figure with an apa-note, by format".
+
 if FORMAT ~='typst' then
   return
 end
@@ -241,10 +263,11 @@ local divnotes = {}
 --
 -- A note written on an image --- ![caption](x.png){#fig-a apa-note="..."} ---
 -- is carried by the image and by the float around it alike. apanote.lua lifts
--- such a note off the image and writes it after the div, so this stands down
--- for those. An image given alt text is the exception: quarto writes it
--- straight to typst markup before apanote.lua runs, so there is no image left
--- to lift from and the note has to be written here.
+-- such a note off the image and writes it after the div, so floatnote takes
+-- it off the image once it has written it here. That holds for an image given
+-- alt text too. Under Quarto 1.10 such an image is already typst markup by
+-- the time apanote.lua runs, so there was nothing to lift; under 1.11 it is
+-- still an image, and leaving its note on printed the note twice (#178).
 --
 -- A note written on the float itself --- ::: {#fig-a apa-note="..."} --- sits
 -- on no image at all, so apanote.lua has nothing to lift and here is the only
@@ -255,8 +278,7 @@ local function note_on_image(float)
   local lifted = false
   float.content:walk {
     Image = function(img)
-      if img.attributes and img.attributes["apa-note"]
-          and not img.attributes["fig-alt"] then
+      if img.attributes and img.attributes["apa-note"] then
         lifted = true
       end
     end
@@ -483,6 +505,38 @@ end
 -- float and is marked as written, so that the note is written inside the
 -- float, once. A cell drawing several figures keeps its one note under them
 -- all, written by apanote.lua as before, and none of its floats writes it.
+-- A table inside a float can carry the float's own identifier, and typst
+-- refuses a document in which a label occurs twice: "label `<tbl-x>` occurs
+-- multiple times in the document". markdowntable.lua puts the identifier from
+-- a markdown table's caption on the table, so that crossrefprefix.lua counts
+-- it. Under Quarto 1.10 only the figure Quarto writes around the table is
+-- labelled; under the 1.12 pre-release the table is labelled as well, and
+-- the render stops (tests/multipanel-notes.qmd and four other fixtures with
+-- markdown tables, in quarto-versions.yml). The figure's label is the one a reference
+-- goes to, so the table's is dropped. Says whether it dropped one.
+local function drop_repeated_label(float)
+  local id = float.identifier
+  if id == nil or id == "" or float.content == nil then return false end
+  local dropped = false
+  -- A float's content may be the table itself, which a walk, starting below
+  -- what it walks, would not visit.
+  local single = pandoc.utils.type(float.content) == "Block"
+  local content = single and pandoc.Blocks({ float.content }) or float.content
+  content = content:walk({
+    Table = function(tbl)
+      if tbl.identifier == id then
+        tbl.identifier = ""
+        dropped = true
+        return tbl
+      end
+    end
+  })
+  if dropped then
+    float.content = single and content[1] or content
+  end
+  return dropped
+end
+
 local function mark_cell_notes(div)
   local note = div.attributes["apa-note"]
   if not note or div.attributes[utilsapa.note_written] == utilsapa.note_mark() then
@@ -551,10 +605,12 @@ return {
     -- label quarto registers for cross-references. The template centres the
     -- body of a figure, so the note is aligned left for itself.
     FloatRefTarget = function(float)
+      local dropped = drop_repeated_label(float)
+
       -- A panel of a laid-out figure. It is left as it is so that the figure
       -- it belongs to can take it apart and put it in the grid; given a note
       -- here, that note would be written outside the grid.
-      if float.parent_id then return nil end
+      if float.parent_id then return dropped and float or nil end
 
       local record = floatrecord.read(float, { tablenotes = tablenotes })
       if record.columns then
@@ -666,8 +722,7 @@ return {
         end       
         -- Count appendices, by the heading crossrefprefix.lua marks as
         -- opening one
-        if doc.blocks[i].t == "Header" and doc.blocks[i].level == 1
-            and doc.blocks[i].classes:includes("apa-appendix") then
+        if utilsapa.opens_appendix(doc.blocks[i]) then
           doc.blocks:insert(i+1, pandoc.RawBlock("typst", "#counter(figure.where(kind: \"quarto-float-fig\")).update(0)\n#counter(figure.where(kind: \"quarto-float-tbl\")).update(0)\n#appendixcounter.step()"))
         end
       end

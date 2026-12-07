@@ -608,10 +608,6 @@ local function patch_document(document, papersize, linenumbers, margins, numberi
   return set_line_numbers(patched, linenumbers) or patched
 end
 
-local function escape_xml(text)
-  return (text:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
-end
-
 --- The running-head control is the one bound to the description of the
 --- document, which its w:dataBinding names in the dublin core namespace.
 local binding_field = "ns0:description"
@@ -650,7 +646,7 @@ local function fill_running_head(sdt, runninghead)
   if not closed then return nil end
 
   local run = "<w:r><w:t xml:space=\"preserve\">" ..
-    escape_xml(runninghead) .. "</w:t></w:r>"
+    utilsapa.xml_escape(runninghead) .. "</w:t></w:r>"
   return filled:sub(1, opened) .. run .. filled:sub(closed)
 end
 
@@ -676,8 +672,221 @@ local function patch_header(header, runninghead)
   return stripped:sub(1, first - 1) .. marker .. wanted .. stripped:sub(last + 1)
 end
 
+--- Quarto sets the content of a div with the class landscape on pages turned
+--- sideways by ending a section on either side of it
+--- (https://quarto.org/docs/authoring/article-layout.html#landscape-mode).
+--- The section before the div ends with no properties at all, and the one
+--- the div makes ends with nothing but an A4 page turned on its side. A
+--- section that names no header inherits its header from the section before
+--- it, and the first has none to inherit, so every page up to the end of the
+--- landscape pages lost the running head and the page number, and the
+--- landscape pages came out A4 in a document on letter paper.
+---
+--- Each of those two section breaks is given the properties of the
+--- document's own section instead, the one pandoc ends the document with:
+--- its headers and footers, its page size and its margins, turned on their
+--- side for the landscape pages. Which of Quarto's breaks a raw block is:
+local function landscape_break(block)
+  if block.format ~= "openxml" then return nil end
+  local sect = block.text:match("^%s*<w:p>%s*<w:pPr>%s*(<w:sectPr>.-</w:sectPr>)%s*</w:pPr>%s*</w:p>%s*$")
+  if not sect then return nil end
+  if sect:match("^<w:sectPr>%s*</w:sectPr>$") then return "portrait" end
+  if sect:match('^<w:sectPr>%s*<w:pgSz[^>]*w:orient="landscape"[^>]*/>%s*</w:sectPr>$') then
+    return "landscape"
+  end
+  return nil
+end
+
+--- The document's own section properties from word/document.xml, without the
+--- xml comments this filter keeps its records in
+local function body_section(document)
+  local sect = nil
+  for each in document:gmatch("<w:sectPr[%s>].-</w:sectPr>") do sect = each end
+  if not sect then return nil end
+  sect = sect:gsub("<!%-%-.-%-%->", "")
+  return (sect:gsub("^<w:sectPr[^>]*>", "<w:sectPr>"))
+end
+
+--- A copy of those properties for one of Quarto's breaks. A copy never starts
+--- the page numbers again, unless start says it is the first section of a
+--- body numbered from 1. The landscape pages are the same paper turned on its
+--- side, so its width and height change places and the margins go round with
+--- it: the margin at the left of the upright page, where a dissertation is
+--- bound, is the one at the top of the turned page.
+local function section_copy(sect, landscape, start)
+  sect = sect:gsub('(<w:pgNumType[^>]-)%s+w:start="%d+"', "%1")
+  if start then
+    sect = sect:gsub("<w:pgNumType", '<w:pgNumType w:start="1"', 1)
+  end
+  if landscape then
+    sect = sect:gsub("<w:pgSz([^>]-)/>", function(attrs)
+      local w = tonumber(attrs:match('w:w="(%d+)"'))
+      local h = tonumber(attrs:match('w:h="(%d+)"'))
+      if not w or not h then return nil end
+      local code = attrs:match('w:code="(%d+)"')
+      return string.format('<w:pgSz w:w="%d" w:h="%d"%s w:orient="landscape"/>',
+        math.max(w, h), math.min(w, h), code and (' w:code="' .. code .. '"') or "")
+    end)
+    sect = sect:gsub("<w:pgMar([^>]-)/>", function(attrs)
+      local side = {}
+      for _, key in ipairs({ "top", "right", "bottom", "left" }) do
+        side[key] = attrs:match("w:" .. key .. '="(%-?%d+)"')
+        if not side[key] then return nil end
+      end
+      local turned = attrs
+        :gsub('w:top="%-?%d+"', 'w:top="' .. side.left .. '"')
+        :gsub('w:right="%-?%d+"', 'w:right="' .. side.top .. '"')
+        :gsub('w:bottom="%-?%d+"', 'w:bottom="' .. side.right .. '"')
+        :gsub('w:left="%-?%d+"', 'w:left="' .. side.bottom .. '"')
+      return "<w:pgMar" .. turned .. "/>"
+    end)
+    --- A title page has its own header; a turned page is never one.
+    sect = sect:gsub("<w:titlePg%s*/>", "")
+  end
+  return "<w:p><w:pPr>" .. sect .. "</w:pPr></w:p>"
+end
+
+--- Give each of Quarto's landscape breaks in doc the document's own section
+--- properties, taken from document (word/document.xml as pandoc will read it).
+--- first_start: the first break begins the page numbers at 1, which a
+--- dissertation's body does.
+local function fill_landscape_breaks(doc, document, first_start)
+  local sect = body_section(document)
+  if not sect then return doc end
+  local first = true
+  return doc:walk({
+    RawBlock = function(block)
+      local kind = landscape_break(block)
+      if not kind then return nil end
+      local start = first and first_start
+      first = false
+      return pandoc.RawBlock("openxml",
+        section_copy(sect, kind == "landscape", start))
+    end,
+  })
+end
+
+--- An image given no size on a turned page is set no taller than the page
+--- leaves room for. Pandoc sizes such an image from its pixels and its
+--- resolution and narrows it to the upright page's text width, the only
+--- width it knows, so a picture as wide as that was most of a turned page's
+--- height: with its title, caption and note it was too tall for the page,
+--- and Word carried the note, or the picture, over to the next
+--- (tests/landscape-floats.qmd).
+---
+--- The room is the turned page's text height less what the figure's title,
+--- caption and note take, counted in lines of the figure styles' spacing,
+--- and the image is given that height when pandoc would make it taller.
+--- Pandoc then works out its width from its proportions. An image given a
+--- width or a height of its own is left as it is.
+---
+--- Double-spaced lines of 12-point text (27.6 points, as Word sets them), a
+--- generous average letter (6 points) to count lines by, the space above a
+--- figure's title, and the space around its note (apaquarto.docx's
+--- FigureTitle, FigureNote and BodyText styles).
+local kLine = 27.6
+local kLetter = 6
+local kTitleBefore = 27.6
+local kNoteAround = 13 + 10
+
+--- The size pandoc would give img, in points, before it narrows it to the
+--- text width, or nil when the image cannot be read
+local function natural_size(img)
+  local ok, _, contents = pcall(pandoc.mediabag.fetch, img.src)
+  if not ok or not contents then return nil end
+  local measured, size = pcall(pandoc.image.size, contents, PANDOC_WRITER_OPTIONS)
+  if not measured or not size or not size.width or not size.height then return nil end
+  local dpi_x = (size.dpi_horz and size.dpi_horz > 0) and size.dpi_horz or 96
+  local dpi_y = (size.dpi_vert and size.dpi_vert > 0) and size.dpi_vert or dpi_x
+  return size.width * 72 / dpi_x, size.height * 72 / dpi_y
+end
+
+--- What a figure's title, caption and note take on the page, in points, from
+--- a div holding them, or nil when the div holds no figure title
+local function figure_text_height(div, per_line)
+  local text = {}
+  div:walk({
+    Div = function(inner)
+      local style = inner.attributes["custom-style"]
+      if style == "FigureTitle" or style == "Caption" or style == "FigureNote" then
+        text[style] = pandoc.utils.stringify(inner)
+      end
+    end,
+  })
+  if not text.FigureTitle then return nil end
+  local function lines(words)
+    if not words or words == "" then return 0 end
+    return math.ceil(#words / per_line)
+  end
+  local height = kTitleBefore + kLine * (lines(text.FigureTitle) + lines(text.Caption))
+  if text.FigureNote then
+    height = height + kNoteAround + kLine * lines(text.FigureNote)
+  end
+  return height
+end
+
+--- Fit the unsized images on doc's turned pages to them. Run before
+--- fill_landscape_breaks, which leaves Quarto's breaks no longer
+--- recognisable.
+local function fit_turned_images(doc, document)
+  local sect = body_section(document)
+  if not sect then return doc end
+  local page = sect:match("<w:pgSz([^>]-)/>")
+  local margins = sect:match("<w:pgMar([^>]-)/>")
+  if not page or not margins then return doc end
+  local function twips(attrs, key)
+    return tonumber(attrs:match("w:" .. key .. '="(%-?%d+)"'))
+  end
+  local w, h = twips(page, "w"), twips(page, "h")
+  local top, right = twips(margins, "top"), twips(margins, "right")
+  local bottom, left = twips(margins, "bottom"), twips(margins, "left")
+  if not (w and h and top and right and bottom and left) then return doc end
+  --- In points: the upright text width pandoc narrows an image to, and the
+  --- turned page's text height and width (section_copy turns the margins)
+  local upright_width = (w - left - right) / 20
+  local turned_height = (math.min(w, h) - left - right) / 20
+  local per_line = math.floor((math.max(w, h) - top - bottom) / 20 / kLetter)
+  local turned = false
+  local around = kTitleBefore + kLine * 2
+  return doc:walk({
+    traverse = "topdown",
+    RawBlock = function(block)
+      local kind = landscape_break(block)
+      if kind == "portrait" then turned = true end
+      if kind == "landscape" then turned = false end
+    end,
+    --- Quarto's breaks fall inside the figure's outer div, so its text is
+    --- measured whether or not the page is yet turned.
+    Div = function(div)
+      around = figure_text_height(div, per_line) or around
+    end,
+    Image = function(img)
+      if not turned or img.attributes.width or img.attributes.height then return nil end
+      local width, height = natural_size(img)
+      if not width then return nil end
+      if width > upright_width then height = height * upright_width / width end
+      local room = turned_height - around
+      if height <= room or room < 72 then return nil end
+      img.attributes.height = string.format("%.2fin", room / 72)
+      return img
+    end,
+  })
+end
+
+--- Does doc turn any pages sideways?
+local function has_landscape(doc)
+  local found = false
+  doc:walk({
+    RawBlock = function(block)
+      if landscape_break(block) then found = true end
+    end,
+  })
+  return found
+end
+
 function Pandoc(doc)
   if not PANDOC_WRITER_OPTIONS.reference_doc then return nil end
+  local landscape = has_landscape(doc)
 
   local mainfont = clean_font(doc.meta.mainfont)
   local monofont = clean_font(doc.meta.monofont)
@@ -702,6 +911,13 @@ function Pandoc(doc)
   --- section sets.
   local numbering = thesis and '<w:pgNumType w:fmt="decimal" w:start="1"/>'
     or nil
+  --- A body broken into sections by landscape pages ends in a section that
+  --- comes after them, so the numbers begin at 1 in the first of its sections
+  --- instead (fill_landscape_breaks) and the last carries on.
+  local landscape_start = thesis and landscape
+  if landscape_start then
+    numbering = '<w:pgNumType w:fmt="decimal"/>'
+  end
   --- frontmatter.lua has already put the short title, upper cased, in the
   --- description, or a single space when the short title is suppressed. nil
   --- rather than "" when there is no description at all, which tells
@@ -788,6 +1004,10 @@ function Pandoc(doc)
         --- that has one (apaquote.lua).
         patched = referencedoc.patch_attribution_style(patched,
           utilsapa.flag(doc.meta, "apa-quote-attribution"))
+        --- The table a numbered equation is set in, for a document that has
+        --- one (docxequation.lua).
+        patched = referencedoc.patch_equation_style(patched,
+          utilsapa.flag(doc.meta, "apa-equation-numbers"))
         patched = patch_table_spacing(patched, tablespacing, ownspacings)
       end
     elseif entry.path == document_path then
@@ -813,6 +1033,15 @@ function Pandoc(doc)
       newentries[#newentries + 1] = entry
     end
   end
+  if landscape then
+    for _, entry in ipairs(newentries) do
+      if entry.path == document_path then
+        doc = fit_turned_images(doc, entry:contents())
+        doc = fill_landscape_breaks(doc, entry:contents(), landscape_start)
+      end
+    end
+  end
+
   --- The tables given a style of their own are handed back only once the
   --- reference document has the styles.
   if not changed then return doc end

@@ -156,7 +156,6 @@ table-spacing: 2
 list-of-contents: false
 list-of-figures: false
 list-of-tables: false
-csl: chicago-author-date.csl
 brand: false
 format:
   apaquarto-html: default
@@ -543,6 +542,7 @@ See @fig-appendfig, an example of an imported graphic using markdown syntax.
 ```{r}
 #| label: tbl-chisq
 #| tbl-cap: Contingency table
+#| warning: false
 mtcars |>
   select(Transmission = am, Gears = gear) |>
   mutate(Gears = factor(Gears),

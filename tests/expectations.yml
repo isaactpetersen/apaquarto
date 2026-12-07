@@ -63,7 +63,7 @@
         # before as well and was a blank line itself: the two stood 111pt
         # apart, where a blank line is 55.
         '<w:pStyle w:val="AfterWithoutNote" />': 0
-        'w:before="552" w:after="0" w:line="20" w:lineRule="exact"': 1
+        'w:after="0" w:before="552" w:line="20" w:lineRule="exact"': 1
         # The reference document's table style draws the rules of an APA
         # table, which belong to the data table and to no figure: the layout
         # table holding the panels takes FigureLayout. This said Table must
@@ -182,6 +182,11 @@
       contains:
         # The grid apaquarto builds itself, rather than quarto's.
         - '#grid(columns: 2'
+      count:
+        # The markdown table's label once, on its figure, and once in the
+        # link to it. The Quarto 1.12 pre-release labelled the table as well,
+        # and typst stopped at a label that "occurs multiple times".
+        '<tbl-values>': 2
 
 - fixture: multipanel-notes.qmd
   to: apaquarto-pdf
@@ -252,6 +257,19 @@
         # after the whole figure.
         'A note belonging to the left panel.': 1
         'A note belonging to the right panel.': 1
+
+- fixture: issue-178-image-note-alt.qmd
+  to: apaquarto-typst
+  expect:
+    pdf:
+      count:
+        # Once each. Under Quarto 1.11 the note of the image with alt text was
+        # printed a second time after the figure (#178).
+        'A note on the image with alt text.': 1
+        'A note on the image without alt text.': 1
+    typ:
+      contains:
+        - 'alt: "A sample image."'
 
 - fixture: multipanel-notes-image.qmd
   to: apaquarto-pdf
@@ -400,6 +418,74 @@
 
 # ------------------------- table numbers, appendix references, longtables --
 
+- fixture: latex-jou-table-fit.qmd
+  to: apaquarto-pdf
+  expect:
+    tex:
+      contains:
+        # Tables of shares carry the line they need; one of natural widths
+        # is judged by setting it. Table 4 may not span.
+        - '\apajoufitbegin{H}{1}{0pt}'
+        - '\apajoufitbegin{H}{0}{'
+      count:
+        # In the body; the definition's comment also names the macro
+        '\apajoufitbegin{H}{': 5
+    pdf:
+      absent:
+        # No word broken across lines by a column too narrow for it
+        - 'Condi-'
+        - 'Treat-'
+        - 'Mea-'
+        - 'Anxi-'
+        - 'Kep-'
+    layout:
+      # The page is 612pt wide, with 0.75in margins: the first column ends
+      # near 296pt and the page's text at 558pt.
+      - left: Narrowend   # Table 1, in its column
+        is: 131
+      - left: Keptend     # Table 4, kept in its column, scaled to fit it
+        is: 268
+      - left: Natend      # Table 5, natural widths, spanning both columns
+        is: 294
+      - left: Wideend     # Table 2, spanning both columns at their width
+        is: 520
+      - left: Hugeend     # Table 3, spanning, scaled down to the page
+        is: 527
+
+- fixture: typst-jou-table-fit.qmd
+  to: apaquarto-typst
+  expect:
+    typ:
+      contains:
+        # The width each table needs, and Table 4 kept from spanning
+        - '#apajoufit(need: 12.80em, span: true)['
+        - '#apajoufit(need: 34.43em, span: false)['
+      count:
+        '#apajoufit(need:': 5
+    pdf:
+      absent:
+        # Cells that ran over one another in one column
+        - 'M7Natend'
+        - 'meanWideend'
+        - 'deviationHugeend'
+    layout:
+      # As in the .pdf: the first column ends near 296pt, the text at 558pt.
+      - left: Narrowend   # Table 1, in its column
+        is: 127
+      - left: Keptend     # Table 4, kept in its column, scaled to fit it
+        is: 268
+      - left: Natend      # Table 5, natural widths, spanning both columns
+        is: 279
+      - left: Wideend     # Table 2, spanning both columns at their width
+        is: 517
+      - left: Hugeend     # Table 3, spanning, scaled down to the page
+        is: 527
+      - size: Narrowend   # The title and caption of a scaled table keep
+        is: 10            # their size; only the table shrinks
+      - size: Hugeend
+        is: 7.3
+        within: 0.6
+
 - fixture: latex-jou-tables.qmd
   to: apaquarto-pdf
   expect:
@@ -495,6 +581,19 @@
         # all three are somewhere in the document.
         - 'The last line of the body. Table 1 A table.'
         - 'Figure 1 A figure.'
+
+- fixture: latex-keep-full-page.qmd
+  to: apaquarto-pdf
+  expect:
+    pdf:
+      count:
+        # The running head, once a page: the title page, the 26 lines, the
+        # figure. A blank page between made it 4.
+        'KEEPMARK': 3
+      contains:
+        # Line 26 ends page 2 and the figure starts page 3. Read across the
+        # page break, so the running head and page number come between.
+        - 'Line 26. KEEPMARK 3 Figure 1'
 
 - fixture: latex-man-tables.qmd
   to: apaquarto-pdf
@@ -698,18 +797,17 @@
       contains:
         # Each entry is a link to its float rather than a page number, which
         # would need a field and so an update.
-        - 'w:anchor="fig-one"'
-        - 'w:anchor="tbl-one"'
+        - '<w:hyperlink w:anchor='
         # The page number of each entry, which has to be a field: nothing
         # here knows where Word will break the pages.
-        - 'PAGEREF fig-one'
-        - 'PAGEREF tbl-one'
+        - ' PAGEREF '
         # Word takes no bookmark name of more than 40 characters, so pandoc
-        # hashes a longer identifier: the sha1 with an X for its first
-        # character. A link asking for the identifier itself would point at
-        # nothing, which is what the contents used to do for this heading.
-        - 'w:name="Xc24c7f1fa98fcadd084ea98e1299ca9922ae76c"'
-        - 'w:anchor="Xc24c7f1fa98fcadd084ea98e1299ca9922ae76c"'
+        # hashes a long identifier, and lately a short one with a hyphen in
+        # it too (fig-one). A link asking for the identifier itself would
+        # point at nothing, which is what the contents used to do for a long
+        # heading. Which names pandoc chooses depends on its release, so the
+        # names are not written here: run-tests.R checks for every docx job
+        # that each link and PAGEREF names a bookmark the document has.
       absent:
         # Not marked dirty. Word updates a dirty field while it loads the
         # document, before the pages are laid out, so every PAGEREF answers
@@ -810,7 +908,7 @@
         - 'Table of Contents'
     docx-xml:
       contains:
-        - 'PAGEREF method'
+        - ' PAGEREF '
 
 - fixture: contents-everywhere.qmd
   to: apaquarto-typst
@@ -1263,7 +1361,7 @@
         # the space above it ends and the words between two rules are
         # centred between them; on a line of its own height the border
         # stood a line lower.
-        - 'w:after="0" w:line="20" w:lineRule="exact"/><w:pBdr>'
+        - 'w:line="20" w:lineRule="exact" /><w:pBdr>'
         # The committee is a frame on the bottom margin, as wide as the
         # measure, so its last line stands on the margin however many
         # members it names.
@@ -1294,11 +1392,15 @@
         # A label, CHAPTER or APPENDICES, has 9pt (180 twips) above it over
         # the 276 every entry has.
         - '<w:spacing w:before="456" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="0" w:right="720" w:hanging="0"/></w:pPr><w:r><w:rPr><w:color w:val="000000"/></w:rPr><w:t xml:space="preserve">CHAPTER</w:t>'
-        - '<w:hyperlink w:anchor="apathesis-abstract">'
-        - ' PAGEREF apathesis-abstract \h '
-        - ' PAGEREF apx-consent \h '
-        # And the front matter pages carry the bookmarks those point at.
-        - '<w:bookmarkStart w:id="8001" w:name="apathesis-abstract"/>'
+        # Entries link to what they list and carry its page number. Which
+        # bookmark names they use depends on the pandoc (see
+        # utilsapa.docx_bookmark_name); run-tests.R checks for every docx job
+        # that each one is a bookmark the document has.
+        - '<w:hyperlink w:anchor='
+        - ' PAGEREF '
+        # And the front matter pages carry the bookmarks those point at
+        # (the abstract's, the first apaquarto writes).
+        - 'w:id="8001"'
         # The copyright page is a table that fits itself to its lines, with
         # a 1pt border under the row that ends with the author as the rule,
         # and its section is centred down the page.
@@ -1451,10 +1553,13 @@
       contains:
         # An entry of the contents is a link to the heading and a field for
         # the page it is on.
-        - ' PAGEREF participants \h '
-      absent:
-        # The level-three heading is in the body and not in the contents.
-        - ' PAGEREF recruitment \h '
+        - ' PAGEREF '
+      count:
+        # One for each heading the contents lists: the title's, Method,
+        # Participants and Results. The level-three heading, Recruitment, is
+        # in the body and not in the contents. Counted rather than named,
+        # since the bookmark names depend on the pandoc.
+        ' PAGEREF ': 4
 
 - fixture: toc-depth.qmd
   to: apaquarto-html
@@ -1603,10 +1708,8 @@
     docx-styles:
       contains:
         # Block Text, NextBlockText, Bibliography and Footnote Text all take
-        # it. Written without the closing bracket, since pandoc rewrites the
-        # stylesheet and closes an empty element with a space before the
-        # slash, and reorders the attributes of the element below.
-        - '<w:spacing w:after="276" w:line="240" w:lineRule="auto"'
+        # it.
+        - '<w:spacing w:after="276" w:line="240" w:lineRule="auto" />'
         # A note's first line is indented half an inch.
         - '<w:ind w:firstLine="720" />'
         # A block quotation half an inch in on the left and on the right,
@@ -1940,6 +2043,52 @@
         # The running head the short title would have given.
         - '\setapashorttitle{'
 
+- fixture: docx-equation-number.qmd
+  to: apaquarto-docx
+  expect:
+    docx-xml:
+      count:
+        # Each numbered equation in a borderless table of its own, the
+        # equation centred in the middle column; the unnumbered one is not.
+        '<w:tblStyle w:val="ApaEquation" />': 4
+        '<w:tbl>': 4
+        '<m:oMathPara>': 5
+        # Each numbered equation keeps the bookmark a reference links to,
+        # closing just after the formula, and each reference is a link. Not
+        # the bookmark's name: pandoc in quarto 1.12 writes it as a hash
+        # (_a6a99a1...) rather than eq-line, and the links use the same hash.
+        '</m:oMathPara><w:bookmarkEnd ': 4
+        '<w:hyperlink w:anchor=': 4
+      contains:
+        # The number in the last column, flush right, out of the formula.
+        - '<w:jc w:val="right" /></w:pPr><w:r><w:t xml:space="preserve">(1)</w:t>'
+        - '<w:jc w:val="right" /></w:pPr><w:r><w:t xml:space="preserve">(4)</w:t>'
+      absent:
+        # Quarto's number, set in the formula after a \qquad: the space and
+        # the opening bracket that came before the 1.
+        - '<m:t>  </m:t></m:r><m:r><m:rPr><m:sty m:val="p" /></m:rPr><m:t>(</m:t>'
+    docx-styles:
+      contains:
+        # Written into the reference document for a document that has one
+        - 'w:styleId="ApaEquation"'
+
+- fixture: docx-landscape-image.qmd
+  to: apaquarto-docx
+  expect:
+    docx-xml:
+      contains:
+        # Widenote's picture 4.26in tall and Tallnote's 4.65in, each what
+        # the 6.5in turned page leaves once the title, caption and note are
+        # set; the width follows from the picture's proportions.
+        - '<wp:extent cx="5453481" cy="3895343" />'
+        - '<wp:extent cx="3037114" cy="4251960" />'
+        # Sizednote's picture keeps the 2in width it was given.
+        - '<wp:extent cx="1828800" cy="2560320" />'
+      absent:
+        # The heights pandoc gave them before: 4.64in and 9.1in.
+        - 'cy="4245428"'
+        - 'cy="8321040"'
+
 - fixture: docx-runin-heading.qmd
   to: apaquarto-docx
   expect:
@@ -1947,8 +2096,10 @@
       absent: ['?@sec-four']
     docx-xml:
       contains:
-        - '<w:bookmarkStart w:id="90003" w:name="sec-four"/>'
-        - '<w:hyperlink w:anchor="sec-four">'
+        # The heading's bookmark, which apaquarto writes, and the link to it,
+        # which pandoc writes; run-tests.R checks that the names agree.
+        - 'w:id="90003"'
+        - '<w:hyperlink w:anchor='
         # The heading's italics, which it used to lose.
         - '<w:i/></w:rPr><w:t xml:space="preserve">Zqitalic</w:t>'
         # Run in with the paragraph after it.
@@ -2310,9 +2461,9 @@
         - '<w:pgMar w:bottom="1440" w:footer="720" w:gutter="0" w:header="720" w:left="2880" w:right="1440" w:top="1440" />'
       count:
         # The front matter after the title page takes the document's two
-        # inches as well.
-        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="2880"': 3
-        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="2160"': 0
+        # inches as well: its three sections and the body's.
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="2880" w:header="720" w:footer="720" w:gutter="0"/>': 4
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="2160" w:header="720" w:footer="720" w:gutter="0"/>': 0
 
 - fixture: margins-thesis.qmd
   to: apaquarto-typst
@@ -2351,7 +2502,7 @@
   expect:
     docx-xml:
       contains:
-        - '<w:pgMar w:top="1440" w:right="2520" w:bottom="2160" w:left="2520"'
+        - '<w:pgMar w:top="1440" w:right="2520" w:bottom="2160" w:left="2520" w:header="720" w:footer="720" w:gutter="0"/>'
         # The rules span the whole measure, so they are inset by nothing.
         - '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="0" w:color="auto"/></w:pBdr><w:ind w:left="0" w:right="0"/>'
 
@@ -2699,7 +2850,7 @@
         '<w:pStyle w:val="AfterWithoutNote" />': 2
         # ...and the heading after the table without a note a spacer a point
         # high whose space before is the blank line. The heading had none.
-        'w:before="552" w:after="0" w:line="20" w:lineRule="exact"': 1
+        'w:after="0" w:before="552" w:line="20" w:lineRule="exact"': 1
 
 - fixture: layout-figure-space.qmd
   to: apaquarto-pdf
@@ -3317,3 +3468,55 @@
         '\def\theHfigure{A\arabic{figure}}': 1
         '\def\theHtable{\arabic{table}}': 2
         '\def\theHfigure{\arabic{figure}}': 1
+
+- fixture: landscape-floats.qmd
+  to: apaquarto-pdf
+  expect:
+    tex:
+      contains:
+        # The turned pages in one column, the pages after them in two again
+        - '\onecolumn\begin{landscape}'
+        - '\end{landscape}\twocolumn'
+    pdf:
+      contains:
+        - 'Landend'
+        - 'Landfignote'
+        - 'Apxend'
+
+- fixture: landscape-floats.qmd
+  to: apaquarto-typst
+  expect:
+    typ:
+      count:
+        '#set page(flipped: true, columns: 1)': 2
+        '#set page(flipped: false, columns: 2)': 2
+    layout:
+      # The turned page is 792pt wide with 0.75in margins: the table runs
+      # across it to the right margin, not across a column of it.
+      - right: Landend
+        is: 732
+
+- fixture: landscape-floats.qmd
+  to: apaquarto-docx
+  expect:
+    docx-xml:
+      contains:
+        # Letter paper turned, not A4
+        - '<w:pgSz w:w="15840" w:h="12240" w:code="1" w:orient="landscape"/>'
+      absent:
+        # Quarto's breaks: a section with no properties, and an A4 page
+        - '<w:sectPr></w:sectPr>'
+        - 'w:h="11906"'
+      count:
+        # Each of the five sections names the document's three headers, the
+        # running head among them; Quarto's breaks named none
+        '<w:headerReference ': 15
+      order:
+        # The floats at the end, the turned table and figure on a turned
+        # page, and the appendix's turned table kept in the appendix
+        - 'Portraitafter'
+        - 'Landend'
+        - 'Landfignote'
+        - 'w:orient="landscape"'
+        - 'Extra Material'
+        - 'Apxend'
