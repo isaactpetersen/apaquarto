@@ -286,6 +286,22 @@
         'begin{apapanel}': 2
         '\captionsetup{type=figure}': 1
 
+# ---------------------------------------- typst, no level-one heading in the body --
+
+- fixture: typst-no-level-one.qmd
+  to: apaquarto-typst
+  expect:
+    typ:
+      contains:
+        # The headings apaquarto adds stay headings. Quarto's shift had made
+        # them level 0, written as plain paragraphs.
+        - '#heading(level: 1, outlined: false, numbering: none)[Zqtitle of a Paper Without a Level-One Heading]'
+        - '#heading(level: 1, outlined: false, numbering: none)[Author Note]'
+        - '#heading(level: 1, outlined: false, numbering: none)[Abstract]'
+        # And a level-two heading stays level two, as in the other formats;
+        # promoted, it was written '= Zqleveltwo'.
+        - '== Zqleveltwo'
+
 # ------------------------------------------- abstract written in the document --
 
 - fixture: abstract-section.qmd
@@ -1485,9 +1501,15 @@
       contains:
         - 'Statistics 101'
         - 'Dr Example'
-      absent:
+      absent: &student-no-note
         # The running head would be the short title in capitals.
         - 'FINAL PAPER'
+        # No author note on a student paper unless it is asked for
+        # (tests/student-author-note-kept.qmd), though the corresponding
+        # author's email would have made one. Every format set it until
+        # 7.0.5.
+        - 'Author Note'
+        - 'Correspondence concerning'
 
 - fixture: student-fields.qmd
   to: apaquarto-docx
@@ -1497,6 +1519,9 @@
         - 'Statistics 101'
         - 'Dr Example'
         - '2026-09-30'
+      absent:
+        - 'Author Note'
+        - 'Correspondence concerning'
 
 - fixture: student-fields.qmd
   to: apaquarto-typst
@@ -1506,8 +1531,7 @@
         - 'Statistics 101'
         - 'Dr Example'
     pdf:
-      absent:
-        - 'FINAL PAPER'
+      absent: *student-no-note
 
 - fixture: student-fields.qmd
   to: apaquarto-html
@@ -1516,6 +1540,68 @@
       contains:
         - 'Statistics 101'
         - 'Dr Example'
+      absent:
+        - 'Author Note'
+        - 'Correspondence concerning'
+
+- fixture: student-author-note-kept.qmd
+  to: apaquarto-pdf
+  expect:
+    pdf:
+      contains: &author-note-whole
+        # Every part of the note. The ORCID is printed as its link.
+        - 'Author Note'
+        - 'https://orcid.org/0000-0002-1825-0097'
+        - 'Conflictline of the disclosures.'
+        - 'Correspondence concerning'
+
+- fixture: student-author-note-kept.qmd
+  to: apaquarto-docx
+  expect:
+    docx:
+      contains: *author-note-whole
+
+- fixture: student-author-note-kept.qmd
+  to: apaquarto-typst
+  expect:
+    pdf:
+      contains: *author-note-whole
+
+- fixture: student-author-note-kept.qmd
+  to: apaquarto-html
+  expect:
+    html:
+      contains: *author-note-whole
+
+- fixture: suppress-author-note.qmd
+  to: apaquarto-pdf
+  expect:
+    pdf:
+      absent: &author-note-none
+        # None of it. The ORCID line and the correspondence paragraph were
+        # set with no heading over them.
+        - 'Author Note'
+        - '0000-0002-1825-0097'
+        - 'Conflictline'
+        - 'Correspondence concerning'
+
+- fixture: suppress-author-note.qmd
+  to: apaquarto-docx
+  expect:
+    docx:
+      absent: *author-note-none
+
+- fixture: suppress-author-note.qmd
+  to: apaquarto-typst
+  expect:
+    pdf:
+      absent: *author-note-none
+
+- fixture: suppress-author-note.qmd
+  to: apaquarto-html
+  expect:
+    html:
+      absent: *author-note-none
 
 - fixture: toc-depth.qmd
   to: apaquarto-pdf
@@ -1848,6 +1934,56 @@
     tex:
       contains: ['\apafloattitle{Illustration A1}']
       absent: ['\apafloattitle{Illustration 2}']
+
+# The title page's words, set under language:, replace their English
+# defaults, and a link or emphasis in a sentence is kept.
+- fixture: frontmatter-words.qmd
+  to: apaquarto-html
+  expect:
+    html:
+      contains:
+        - 'Zqauthornote'
+        - 'Zqroles were <a href="https://example.org/zq">assigned</a> thus:'
+        - 'Zqwrite <em>zqto</em>'
+        - 'Zqemail'
+        - 'Zqsupp'
+        - 'A B zqand C D'
+      absent:
+        - 'Author Note'
+        - 'Contributor Role Taxonomy'
+        - 'Correspondence concerning'
+        - 'Supplemental materials'
+
+- fixture: frontmatter-words.qmd
+  to: apaquarto-docx
+  expect:
+    docx:
+      contains:
+        - 'Zqauthornote'
+        - 'Zqroles were assigned thus:'
+        - 'Zqwrite zqto'
+        - 'Zqemail'
+        - 'Zqsupp'
+        - 'A B zqand C D'
+      absent:
+        - 'Author Note'
+        - 'Correspondence concerning'
+
+# ref-hyperlink: "false" and meta-analysis: "false", quoted, are off as the
+# yaml booleans are. The references are plain text, not links, and there is
+# no asterisk sentence. (The contents still links to the appendix heading,
+# and quarto's scripts name the quarto-xref class, so neither alone is a sign
+# of a reference link.)
+- fixture: flag-string-false.qmd
+  to: apaquarto-html
+  expect:
+    html:
+      contains:
+        - 'Zqsee Appendix and Figure A1.'
+      absent:
+        - '<a href="#apx-one" class="quarto-xref"'
+        - '<a href="#fig-apx" class="quarto-xref"'
+        - 'marked with an asterisk'
 
 # ----------------------------------------------------- markdown table notes --
 
@@ -2253,6 +2389,24 @@
         # A document runs on: no page break, not even under a list.
         - '#pagebreak'
 
+- fixture: typst-doc-frontmatter.qmd
+  to: apaquarto-pdf
+  expect:
+    tex:
+      contains:
+        - '\apadoctitle{'
+        - '\begin{apadocabstract}'
+        - '\apadocauthornote{'
+    pdf:
+      contains:
+        # The author note's paragraphs, set at the foot of the page.
+        - 'Zqaffiliationchange.'
+        - 'Correspondence concerning'
+      absent:
+        # Without its heading, which a note at the foot of a page has no use
+        # for.
+        - 'Author Note'
+
 - fixture: table-in-flow-scope.qmd
   to: apaquarto-pdf
   expect:
@@ -2636,8 +2790,30 @@
       # every heading made this 72pt.
       - gap: [Betaone, Gammaone]
         is: 48
-      # The inch of margin and the half-inch indent.
+      # A block quotation is a line from the text above and below, as in
+      # typst. LaTeX's list topsep stood it about a third of a line further.
+      - gap: [Deltaone, Quoteone]
+        is: 24
+      - gap: [quotelast, Epsilonone]
+        is: 24
+      # A list a line from the text above and below, its items a line apart,
+      # loose or tight. LaTeX's list spacing set a list 37pt from the text
+      # and a loose list's items 34pt apart.
+      - gap: [Epsilonone, Tightone]
+        is: 24
+      - gap: [Tightone, Tighttwo]
+        is: 24
+      - gap: [Tighttwo, Zetaone]
+        is: 24
+      - gap: [Looseone, Loosetwo]
+        is: 24
+      - gap: [Loosetwo, Etaone]
+        is: 24
+      # The inch of margin and the half-inch indent, a paragraph's first
+      # line and the whole of a block quotation.
       - left: Alphaone
+        is: 108
+      - left: Quoteone
         is: 108
       - size: Betaone
         is: 12
@@ -2660,6 +2836,17 @@
       - gap: [Deltaone, Quoteone]
         is: 24
       - gap: [quotelast, Epsilonone]
+        is: 24
+      # A list a line from the text and its items a line apart, as in the .pdf.
+      - gap: [Epsilonone, Tightone]
+        is: 24
+      - gap: [Tightone, Tighttwo]
+        is: 24
+      - gap: [Tighttwo, Zetaone]
+        is: 24
+      - gap: [Looseone, Loosetwo]
+        is: 24
+      - gap: [Loosetwo, Etaone]
         is: 24
       - left: Alphaone
         is: 108
@@ -3213,12 +3400,97 @@
       - gap: [Lastfour, Keepfour]
         is: 73
 
+- fixture: layout-equation.qmd
+  to: apaquarto-pdf
+  expect:
+    layout:
+      # A displayed equation a line (24pt) under the text above it and a line
+      # over the text below, numbered or not. The .pdf had set both 48pt
+      # under the text, an empty line and the article class's display skips
+      # over the equation's own line, and 34pt over the next.
+      - gap: [Beforeone, Eqnumbered]
+        is: 24
+      - gap: [Eqnumbered, Afterone]
+        is: 24
+      - gap: [Beforetwo, Equnnumbered]
+        is: 24
+      - gap: [Equnnumbered, Aftertwo]
+        is: 24
+
+- fixture: layout-equation.qmd
+  to: apaquarto-typst
+  expect:
+    layout:
+      # Typst's, which the .pdf follows to within a point or two.
+      - gap: [Beforeone, Eqnumbered]
+        is: 25
+      - gap: [Eqnumbered, Afterone]
+        is: 26
+      - gap: [Beforetwo, Equnnumbered]
+        is: 25
+      - gap: [Equnnumbered, Aftertwo]
+        is: 25
+
+- fixture: layout-equation-document.qmd
+  to: apaquarto-pdf
+  expect:
+    layout:
+      # A line, 22pt in document mode, where the .pdf had set an equation 44pt
+      # under the text: the empty line a display opens between paragraphs,
+      # then the equation's own.
+      - gap: [Beforeone, Eqnumbered]
+        is: 22
+      - gap: [Eqnumbered, Afterone]
+        is: 22
+      - gap: [Beforetwo, Equnnumbered]
+        is: 22
+      - gap: [Equnnumbered, Aftertwo]
+        is: 22
+
+- fixture: layout-equation-document.qmd
+  to: apaquarto-typst
+  expect:
+    layout:
+      # A line, 22pt, as in the .pdf. The doc preset's block spacing of 8pt
+      # had set an equation 17pt from the text above and below. Typst's own
+      # measures, a point or so past the line as in a manuscript (25 and 26
+      # against 24; layout-equation.qmd): 23 on Windows, rounding to 24 on
+      # Linux after the unnumbered one.
+      - gap: [Beforeone, Eqnumbered]
+        is: 23
+      - gap: [Eqnumbered, Afterone]
+        is: 24
+      - gap: [Beforetwo, Equnnumbered]
+        is: 23
+      - gap: [Equnnumbered, Aftertwo]
+        is: 23
+
 - fixture: layout-document.qmd
   to: apaquarto-typst
   expect:
     layout:
       # The first paragraph after a heading, a line of 22pt under it.
       - gap: [Headone, Gammaone]
+        is: 22
+      # A block quotation and each reference entry a line, 22pt, from the
+      # text above and below, as in the .pdf. The doc preset's block spacing
+      # of 8pt had set them 16pt.
+      - gap: [Gammaone, Quoteone]
+        is: 22
+      - gap: [quotelast, Bodyone]
+        is: 22
+      # A list a line from the text and its items a line apart.
+      - gap: [bodylast, Tightone]
+        is: 22
+      - gap: [Tightone, Tighttwo]
+        is: 22
+      - gap: [Tighttwo, Zetaone]
+        is: 22
+      - gap: [Looseone, Loosetwo]
+        is: 22
+      - gap: [Loosetwo, Etaone]
+        is: 22
+      - gap: [Austen, Masked]
         is: 22
       # A quotation half an inch in on the left and not at all on the right:
       # a full line of it ends at the margin, as the justified body does.
@@ -3228,6 +3500,80 @@
         is: 539
       - right: Quoteone
         is: 539
+
+- fixture: layout-document.qmd
+  to: apaquarto-pdf
+  expect:
+    layout:
+      # Lines 22pt apart, as typst's 14pt leading sets them, where the .pdf
+      # had set a document double spaced, 24pt, as a manuscript. A heading
+      # takes its line and no more.
+      - gap: [Alphaone, Headone]
+        is: 22
+      - gap: [Headone, Gammaone]
+        is: 22
+      # A block quotation a line under the paragraph above it, with no space
+      # beyond that, as in a manuscript. LaTeX's list had put 12pt more
+      # above it.
+      - gap: [Gammaone, Quoteone]
+        is: 22
+      - gap: [quotelast, Bodyone]
+        is: 22
+      # A list a line from the text and its items a line apart, as in
+      # typst. LaTeX's list spacing had set a list 35pt from the text.
+      - gap: [bodylast, Tightone]
+        is: 22
+      - gap: [Tightone, Tighttwo]
+        is: 22
+      - gap: [Tighttwo, Zetaone]
+        is: 22
+      - gap: [Looseone, Loosetwo]
+        is: 22
+      - gap: [Loosetwo, Etaone]
+        is: 22
+      # Reference entries a line apart.
+      - gap: [Austen, Masked]
+        is: 22
+      # The quarter-inch indent, half an inch in a manuscript.
+      - left: Alphaone
+        is: 90
+      # A quotation half an inch in on the left and not at all on the right,
+      # and the body justified to the margin, as in typst. The .pdf had set
+      # the body ragged right.
+      - left: Quoteone
+        is: 108
+      - right: Bodyone
+        is: 539
+      - right: Quoteone
+        is: 539
+
+- fixture: layout-document-front.qmd
+  to: apaquarto-pdf
+  expect:
+    layout: &document-front
+      # The title large and regular, 17.28pt, where the .pdf had set it bold
+      # at the body size.
+      - size: Fronttitle
+        is: 17.28
+      # The abstract inset to 77 per cent of the measure, from 125pt to
+      # 485pt, its first line not indented. The .pdf had set it full width.
+      - left: Abstractone
+        is: 125
+      - right: Abstractone
+        is: 485
+      # The author note at the foot of the first page in small type, each
+      # paragraph indented the body's quarter inch. The .pdf had set it at
+      # the body size under a heading of its own between the byline and the
+      # abstract.
+      - size: Notewordone
+        is: 8.47
+      - left: Notewordone
+        is: 90
+
+- fixture: layout-document-front.qmd
+  to: apaquarto-typst
+  expect:
+    layout: *document-front
 
 # ------------------------------------------- a quotation's dash attribution --
 

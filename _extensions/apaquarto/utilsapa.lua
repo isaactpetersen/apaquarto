@@ -145,10 +145,7 @@ function M.journal_field(meta, name)
 end
 
 local function journal_label(meta, key, fallback)
-  if meta.language and meta.language[key] then
-    return M.stringify(meta.language[key])
-  end
-  return fallback
+  return M.lang(meta, key, fallback)
 end
 
 --- Join runs of inlines with ", "
@@ -690,6 +687,20 @@ function M.lang(meta, key, fallback)
   return pandoc.utils.stringify(value)
 end
 
+-- The same word or sentence as Inlines, keeping any markup the document gave
+-- it: a link, emphasis. For a sentence set into a paragraph, such as the
+-- CRediT introduction, which example.qmd writes with a link in it. lang()
+-- would flatten that to plain text. A plain string, the fallback included,
+-- is split into words, so the paragraph wraps between them.
+function M.lang_inlines(meta, key, fallback)
+  local value = meta and meta.language and meta.language[key]
+  if value == nil then return pandoc.Inlines(fallback) end
+  local kind = pandoc.utils.type(value)
+  if kind == "Inlines" then return value:clone() end
+  if kind == "Blocks" then return pandoc.utils.blocks_to_inlines(value) end
+  return pandoc.Inlines(pandoc.utils.stringify(value))
+end
+
 -- The documentmode, as the short code documentmode.lua leaves it in: man,
 -- jou, doc, stu or thesis. A document that names none is a manuscript.
 function M.mode(meta)
@@ -707,12 +718,15 @@ function M.opens_appendix(block)
     and block.classes:includes(M.appendix_class)
 end
 
--- Whether a yes-or-no field is on. Absent is off, and so is false; anything
--- else the writer put there is taken as asking for it, which is how latex
--- and typst have always read numbered-lines.
-function M.flag(meta, key)
+-- Whether a yes-or-no field is on. Absent is off, or default when one is
+-- given (true for an option that is on unless turned off, such as
+-- ref-hyperlink). false is off whether yaml read it as a boolean or the
+-- writer quoted it as the string "false"; anything else the writer put there
+-- is taken as asking for it, which is how latex and typst have always read
+-- numbered-lines.
+function M.flag(meta, key, default)
   local value = meta and meta[key]
-  if value == nil then return false end
+  if value == nil then return default == true end
   return pandoc.utils.stringify(value) ~= "false"
 end
 
@@ -796,7 +810,7 @@ function M.page_break(weak)
     return pandoc.RawBlock("openxml", '<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
   elseif FORMAT == "latex" then
     return pandoc.RawBlock("latex", "\\clearpage")
-  elseif FORMAT:match("typst") then
+  elseif FORMAT == "typst" then
     return pandoc.RawBlock("typst", weak and "#pagebreak(weak: true)" or "#pagebreak()\n\n")
   end
   return nil

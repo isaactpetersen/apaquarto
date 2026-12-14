@@ -31,7 +31,7 @@ For a new filter, option, or change to what a format writes:
 - [ ] Every format the feature applies to handles it, or the gap is recorded ([FMT-1](#formats))
 - [ ] A new filter is listed in `_extension.yml` at the right stage, starts with a header comment, and has a row in ARCHITECTURE.md's run-order table ([FILT](#filters))
 - [ ] A new marker passed between filters has a row in ARCHITECTURE.md's contracts table ([FILT-4](#filters))
-- [ ] A new option has an entry in `options.yml` ([OPT-1](#options-and-metadata))
+- [ ] A new option has an entry in `options.yml` ([OPT-1](#options-and-metadata)); a changed one has its entry changed to match ([OPT-5](#options-and-metadata))
 - [ ] New words have English fallbacks and an entry in `apalanguage.lua`'s defaults ([LANG](#language))
 - [ ] A changelog entry ([CHG](#changelog-and-commits))
 - [ ] `make test` passes, and the reference doc is not left mid-patch ([TEST-5](#tests))
@@ -147,7 +147,11 @@ class, and the fields Pandoc and Quarto name themselves (`mainfont`,
 `papersize`, `linkcolor` and the like) keep theirs. A new name is kebab-case.
 
 **OPT-3: Yes/no options are read with `utilsapa.flag(meta, key)`**: off when
-absent or `false`, on otherwise. Lengths are read with
+absent or `false`, on otherwise. An option that is on unless turned off
+passes its default, `utilsapa.flag(meta, key, true)` (as `ref-hyperlink`
+is read). Either way `false` is off whether yaml reads it as a boolean or the
+writer quotes it as a string, which a test of `meta[key] == false` misses
+(`tests/flag-string-false.qmd`). Lengths are read with
 `utilsapa.length_in_inches`, which accepts `in`, `cm`, `mm`, and `pt`. When
 an option has a typst shape (e.g., `margin`), the other formats read the same
 shape.
@@ -156,11 +160,24 @@ shape.
 still read (as `section-title-appendixes` is), the new one wins when both are
 given, and the changelog says so.
 
+**OPT-5: A change to what an option does, or to its default, changes its
+entry in `options.yml`.** The entry says what the option now does, including
+a default that differs by mode (as `suppress-author-note`'s does for a
+student paper). apa7maker, the app that writes an apaquarto YAML header,
+keeps a fingerprint of every option's entry and its default in
+`_extension.yml` as they stood when the app last caught up with it
+(`dev/options-reviewed.yml` there), and its weekly check fails when one
+changes. A change that leaves the entry as it was is one the app never
+hears about. *Checked* from apa7maker's side (`dev/check-options.R`), for
+the options it offers.
+
 ## Language
 
 **LANG-1: No user-visible word is hard-coded.** Read it with
 `utilsapa.lang(meta, key, fallback)`, always passing the English fallback,
-since the `apanote` extension runs without `apalanguage.lua`.
+since the `apanote` extension runs without `apalanguage.lua`. A sentence that
+may carry a link or emphasis, such as the CRediT introduction, is read with
+`utilsapa.lang_inlines`, which keeps them; `lang` returns plain text.
 
 **LANG-2: `apalanguage.lua` holds the only list of English defaults.**
 `_extension.yml` has no `language:` block, so that no apaquarto default
@@ -258,12 +275,26 @@ which fixed what it found rather than listing it:
 - TEST-1: comments saying what should happen in `csl-length-compat.qmd` and
   `longtable-pagebreak.qmd`.
 
+Reviewed again for 7.0.5 on 2026-12-07. Fixed: FILT-1 header comments,
+saying formats and stage, for `apaafternote.lua`, `apacaption.lua`,
+`apafloat.lua`, `apaheader.lua`, `apanote.lua`,
+`apaoneauthoraffiliation.lua` and `docxstyler.lua`. Row 4 was fixed on
+2026-12-08: `utilsapa.flag` takes a default, and every yes/no option is read
+with it (OPT-3). Row 5 was fixed the same day: every word the filters
+print is read with `utilsapa.lang`, including two that row 5 had missed
+(the Email label and the word between the last two authors) and
+`utilsapa.lua`'s own copy of it for journal labels
+(`tests/frontmatter-words.qmd`). Row 6 was fixed the same day: the ten
+writer tests that matched a pattern (`FORMAT:match 'docx'`) in
+`frontmatter.lua`, `thesisfrontmatter.lua` and `utilsapa.page_break` test
+`FORMAT ==`, as FILT-2 asks.
+
 Resolved on 2026-12-03: 1 (`quarto.doc.is_format()` in `apanote.lua`, an
 exception recorded under FILT-2), 2 (header comments added to
 `floatwithsubfigure.lua`, `wordcount.lua`, `typst/formattypst.lua`, and
 `utilsapa.lua`), and 3 (the common filters of a stage run before a format's
 own, checked in Quarto's source and recorded in ARCHITECTURE.md). New rows
-take the next number, 4, so that references to old rows stay valid.
+take the next number, 7, so that references to old rows stay valid.
 
 No inconsistencies are open.
 

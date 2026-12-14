@@ -698,6 +698,54 @@
   /apa@jou@end}
 /makeatother
 
+% --- Displayed equations -----------------------------------------------------
+% A displayed equation is set a line under the text above it and a line over
+% the text below, numbered or not, in every mode, as typst sets one
+% (tests/layout-equation.qmd, tests/layout-equation-document.qmd). The .pdf
+% had set it two lines down and a line and a half above the next.
+%
+% Two things put it there. The article class's display skips, 12pt and more
+% on either side at 12pt, are space beyond the line the equation stands on,
+% which a double-spaced paper has no use for; /normalsize sets them afresh
+% every time it is called, so they are taken off there. And pandoc writes
+% every display as a paragraph of its own, numbered ones in amsmath's
+% equation and unnumbered ones between /[ and /], which amsmath makes
+% equation*. Started between paragraphs, a display first opens a paragraph,
+% and the empty line that paragraph starts with is a whole line above the
+% equation. /apadisplaystart takes that line back before the display opens
+% it. Not inside a box or a table cell (/ifinner), and not where a list
+% item's label or a run-in heading is waiting to start the paragraph, which
+% would be pulled up over the line above.
+%
+% With the skips gone, a display taller than a line --- a fraction over a
+% sum --- is kept clear of the text only as TeX keeps any two lines clear,
+% by /lineskip, 1pt, where typst keeps it about half a line clear. Raising
+% /lineskip and /lineskiplimit would give it that, but they govern every
+% line: headings and figures moved with them (example.qmd), so they are
+% left alone (dev/priorities.md).
+/makeatletter
+/expandafter/g@addto@macro/csname normalsize /endcsname{%
+  /setlength{/abovedisplayskip}{0pt}%
+  /setlength{/belowdisplayskip}{0pt}%
+  /setlength{/abovedisplayshortskip}{0pt}%
+  /setlength{/belowdisplayshortskip}{0pt}}
+/newcommand{/apadisplaystart}{%
+  /ifvmode/ifinner/else/if@inlabel/else/if@noskipsec/else
+    /vskip-/baselineskip
+  /fi/fi/fi/fi}
+% amsmath's displays, each started with /apadisplaystart. At the start of
+% the document, after every package that redefines them has done so.
+/AtBeginDocument{%
+  /@for/apa@display:=equation,equation*,align,align*,gather,gather*,%
+      multline,multline*,flalign,flalign*/do{%
+    /@ifundefined{/apa@display}{}{%
+      /expandafter/let/csname apa@plain@/apa@display/expandafter/endcsname
+        /csname/apa@display/endcsname
+      /expandafter/edef/csname/apa@display/endcsname{%
+        /noexpand/apadisplaystart
+        /expandafter/noexpand/csname apa@plain@/apa@display/endcsname}}}}
+/makeatother
+
 % --- Headings ---------------------------------------------------------------
 % titlespacing rather than titlespacing*: the starred form takes the indent off
 % the paragraph that follows a heading, which is latex's habit and not APA's.
@@ -970,11 +1018,29 @@
 % which set the paragraphs of a quotation, and the attribution under it,
 % further apart than the lines of the text around it.
 %
-% A manuscript, a student paper and a document indent half an inch.
+% A manuscript, a student paper and a document indent half an inch, and set
+% no space above or below a quotation beyond the lines it is on, which is how
+% typst sets one (tests/layout-manuscript.qmd, tests/layout-document.qmd).
+% LaTeX's list puts its /topsep and /partopsep above and below, which stood a
+% quotation 37pt from the text on either side, against a line of 24.
 /newcommand{/apaquote}{%
   /renewenvironment{quote}
-    {/list{}{/leftmargin=0.5in/rightmargin=0pt/parsep=0pt}/item/relax}
+    {/list{}{/leftmargin=0.5in/rightmargin=0pt/parsep=0pt
+       /topsep=0pt/partopsep=0pt}/item/relax}
     {/endlist}}
+
+% Bulleted and numbered lists, in the same modes, stand a line from the text
+% around them and set their items a line apart, as typst does
+% (tests/layout-manuscript.qmd, tests/layout-document.qmd). LaTeX's /topsep
+% and /partopsep stood a list 37pt from the text on either side in a
+% manuscript, against a line of 24, and /itemsep and /parsep set the items of
+% a loose list (one with blank lines between its items) 34pt apart. enumitem
+% sets these for itemize, enumerate and description alone; zeroing them in
+% /@listi would reach every environment built on a trivlist (center,
+% verbatim, theorems) too.
+/newcommand{/apalists}{%
+  /RequirePackage{enumitem}%
+  /setlist{topsep=0pt,partopsep=0pt,itemsep=0pt,parsep=0pt}}
 
 % A journal indents 16pt (measured from quote.pdf, a Group Dynamics article),
 % which is how the APA journals set one. typst-template.typ's jou layout does
@@ -1067,6 +1133,90 @@
 /newcommand{/apajouhangindent}{%
   /@ifundefined{cslhangindent}{}{/setlength{/cslhangindent}{/apajouparindent}}}
 /makeatother
+
+% --- Document mode ------------------------------------------------------------
+% documentmode: doc, a plain continuous document set the way apaquarto's typst
+% format sets one (typst-template.typ, the doc preset and the apadoc helpers):
+% no title page and no running head, the page number at the foot of every
+% page, the body justified and a little more open than single spaced, the
+% title large and unemphasised, the abstract inset, and the author note at the
+% foot of the first page. formatlatex.lua lays the front matter out for it.
+
+% The first-line indent, a quarter of an inch, which typst's docfirstlineindent
+% is. References hang by the same amount.
+/newlength{/apadocparindent}
+/setlength{/apadocparindent}{0.25in}
+
+% The page and the lines. 22pt from one baseline to the next at 12pt, which is
+% what typst's 14pt leading comes to (tests/layout-document.qmd): 1.517 times
+% the 14.5pt the article class sets a 12pt line on. A stretch rather than a
+% length, so that a document set at another size keeps the proportion.
+%
+% The page number at the centre of the foot and nothing in the head, on every
+% page. The rule over the author note, and over any other note, a third of
+% the measure, which is what typst draws.
+%
+% Displayed equations are set a line from the text in every mode (see
+% Displayed equations, above).
+/makeatletter
+/newcommand{/apadocument}{%
+  /setstretch{1.517}%
+  /fancyhf{}%
+  /fancyfoot[C]{/thepage}%
+  /renewcommand{/footnoterule}{%
+    /kern-3/p@/hrule/@width.33/columnwidth/@height.5/p@/kern2.6/p@}%
+  /@ifundefined{cslhangindent}{}{/setlength{/cslhangindent}{/apadocparindent}}}
+/makeatother
+
+% Justified, with the quarter-inch indent. Written into the body, as the
+% journal's indent is (/apajournalindent): the preamble's half inch would
+% undo a preamble setting.
+/newcommand{/apadocindent}{%
+  /setlength{/JustifyingParindent}{/apadocparindent}%
+  /justifying
+  /setlength{/parindent}{/apadocparindent}}
+
+% The title. There is no title page for a bold title to head, and a bold title
+% over the first paragraph of a continuous document reads as one more heading,
+% so it is marked out by its size: 17.28pt, 1.44 times the body, centred and
+% regular, as typst's doctitlesize.
+/newlength{/apadoctitlesize}
+/setlength{/apadoctitlesize}{1.44em}
+/newcommand{/apadoctitle}[1]{%
+  {/centering/fontsize{/apadoctitlesize}{1.2/apadoctitlesize}/selectfont
+   #1/par}%
+  /vspace{15pt}}
+
+% The abstract and the impact statement, inset from both margins to 77 per
+% cent of the measure so that they do not read as more of the body, and two
+% lines' worth of space after each, as typst's apadocabstract and
+% apadocabstractgap. Their first lines are not indented.
+/newenvironment{apadocabstract}
+  {/list{}{/leftmargin=0.115/linewidth/rightmargin=/leftmargin
+     /topsep=0pt/partopsep=0pt/parsep=0pt/itemsep=0pt
+     /itemindent=0pt/listparindent=/apadocparindent}%
+   /item/relax}
+  {/endlist/vspace{0.62/baselineskip}}
+
+% The author note, at the foot of the first page as a footnote with no mark
+% and no number, since APA's author note carries none. A footnote rather than
+% a float because a footnote stays on the page it is raised on, which is the
+% first. Set at 8.47pt on 10pt, the size typst gives it, with the body's
+% first-line indent and a line of space between its paragraphs. The ORCID
+% lines, the paragraphs on changes and disclosures, the CRediT statement and
+% the correspondence paragraph are its paragraphs; its heading is dropped.
+/makeatletter
+/newcommand{/apadocauthornote}[1]{%
+  /begingroup
+  /renewcommand{/thefootnote}{}%
+  /renewcommand{/@makefntext}[1]{%
+    /fontsize{8.47}{10}/selectfont
+    /setlength{/parindent}{/apadocparindent}%
+    /setlength{/parskip}{10pt}%
+    ##1}%
+  /footnotetext{#1}%
+  /endgroup}
+/makeatother
 /makeatletter
 /@ifpackageloaded{float}{}{/usepackage{float}}
 /floatstyle{plain}
@@ -1120,6 +1270,7 @@
 /renewcommand{/apalisttablename}{List of Tables}
 /setapashorttitle{CONTENTS EVERYWHERE}
 /apaquote
+/apalists
 /usepackage{bookmark}
 /IfFileExists{xurl.sty}{/usepackage{xurl}}{} % add URL line breaks if available
 /urlstyle{same}
